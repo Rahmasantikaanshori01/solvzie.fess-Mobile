@@ -6,7 +6,7 @@ import 'widgets/back_header.dart';
 import 'widgets/message_bubble_widget.dart';
 import 'widgets/phone_preview_widget.dart';
 
-/// PreviewNglScreen — shows the final preview of the NGL link with auto-bubble and song bar.
+/// PreviewNglScreen — shows the final preview of the NGL link with auto-bubble.
 /// Matches Figma PreviewScreen (Screenshot 2).
 class PreviewNglScreen extends StatelessWidget {
   final String username;
@@ -126,7 +126,6 @@ class PreviewNglScreen extends StatelessWidget {
                                 child: MessageBubbleWidget(
                                   username: username,
                                   message: 'semangat ujiannya ya! kamu pasti bisa.',
-                                  song: 'Anything You Want — Reality Club',
                                 ),
                               ),
 

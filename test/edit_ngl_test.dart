@@ -121,7 +121,7 @@ void main() {
       expect(find.byType(BuatNglScreen), findsOneWidget);
       expect(find.text('EDIT LINK'), findsOneWidget);
       expect(find.byType(TemplateGrid), findsNothing);
-      expect(find.text('Satu NGL untuk semua: menfess + songfess.'), findsNothing);
+      expect(find.text('Satu NGL untuk semua pesan anonim.'), findsNothing);
       expect(find.text('✓ Link tersedia'), findsOneWidget);
       expect(find.text('Simpan'), findsOneWidget);
 

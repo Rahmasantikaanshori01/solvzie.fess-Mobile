@@ -65,12 +65,10 @@ class MockMessageRepository extends MessageRepository {
         id: 'msg-2',
         nglId: 'mock-1',
         nglName: 'fess kelas 12',
-        text: 'lagu ini ngingetin aku sama waktu class meeting kemarin',
+        text: 'terima kasih sudah jadi teman sekelas yang baik!',
         createdAt: now.subtract(const Duration(minutes: 12)),
         isRead: false,
         isArchived: false,
-        songTitle: 'Bergema Sampai Selamanya',
-        songArtist: 'Nadhif',
       ),
       MessageItem(
         id: 'msg-3',
@@ -84,13 +82,11 @@ class MockMessageRepository extends MessageRepository {
       MessageItem(
         id: 'msg-4',
         nglId: 'mock-3',
-        nglName: 'songfess malam',
+        nglName: 'fess malam',
         text: 'kapan bikin konten baru lagi?',
         createdAt: now.subtract(const Duration(days: 2)),
         isRead: true,
         isArchived: false,
-        songTitle: 'Anything You Want',
-        songArtist: 'Reality Club',
       ),
       MessageItem(
         id: 'msg-5',

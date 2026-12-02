@@ -268,9 +268,9 @@ class LaptopWidget extends StatelessWidget {
           scale: scale,
           isSmall: isSmall,
         ),
-        // Pill 2: MENFESS + SONGFESS
+        // Pill 2: MENFESS
         _buildPill(
-          label: 'MENFESS + SONGFESS',
+          label: 'MENFESS',
           gradient: const LinearGradient(
             colors: [SplashColors.purple, SplashColors.blue],
           ),

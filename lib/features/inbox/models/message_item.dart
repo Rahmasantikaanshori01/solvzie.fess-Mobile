@@ -7,8 +7,6 @@ class MessageItem {
   final DateTime createdAt;
   final bool isRead;
   final bool isArchived;
-  final String? songTitle;
-  final String? songArtist;
 
   const MessageItem({
     required this.id,
@@ -18,23 +16,7 @@ class MessageItem {
     required this.createdAt,
     this.isRead = false,
     this.isArchived = false,
-    this.songTitle,
-    this.songArtist,
   });
-
-  /// Returns true when the message includes a song attachment (songfess).
-  bool get isSongfess =>
-      (songTitle != null && songTitle!.trim().isNotEmpty) ||
-      (songArtist != null && songArtist!.trim().isNotEmpty);
-
-  /// Formats song metadata as "{title} — {artist}", or null if not songfess.
-  String? get songDisplay {
-    final title = songTitle?.trim() ?? '';
-    final artist = songArtist?.trim() ?? '';
-    if (title.isEmpty && artist.isEmpty) return null;
-    if (title.isNotEmpty && artist.isNotEmpty) return '$title — $artist';
-    return title.isNotEmpty ? title : artist;
-  }
 
   MessageItem copyWith({
     String? id,
@@ -44,8 +26,6 @@ class MessageItem {
     DateTime? createdAt,
     bool? isRead,
     bool? isArchived,
-    String? songTitle,
-    String? songArtist,
   }) {
     return MessageItem(
       id: id ?? this.id,
@@ -55,8 +35,6 @@ class MessageItem {
       createdAt: createdAt ?? this.createdAt,
       isRead: isRead ?? this.isRead,
       isArchived: isArchived ?? this.isArchived,
-      songTitle: songTitle ?? this.songTitle,
-      songArtist: songArtist ?? this.songArtist,
     );
   }
 }

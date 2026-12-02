@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mobile/core/constants/colors.dart';
 import 'package:mobile/core/constants/typography.dart';
+import 'package:mobile/features/inbox/widgets/story_message_bubble.dart';
 import 'package:mobile/features/ngl_create/models/ngl_draft.dart';
 import 'package:mobile/features/ngl_create/screens/pratinjau_screen.dart';
 import 'package:mobile/features/ngl_create/state/ngl_create_controller.dart';
@@ -345,7 +346,7 @@ class _TemaScreenState extends State<TemaScreen> {
                                   ),
                                 ),
                                 child: Text(
-                                  'Template polos, tanpa teks from/to/song. Ukuran 1080×1920.',
+                                  'Template polos, tanpa teks tambahan. Ukuran 1080×1920.',
                                   style: TextStyle(
                                     fontFamily: SplashTypography.fontSpaceMono,
                                     fontFamilyFallback:
@@ -520,10 +521,10 @@ class _TemaScreenState extends State<TemaScreen> {
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        // Kotak putus-putus Area Pesan
+        // Kotak Area Pesan
         Container(
           width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(6, 12, 6, 8),
+          padding: const EdgeInsets.fromLTRB(6, 14, 6, 8),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
@@ -531,7 +532,13 @@ class _TemaScreenState extends State<TemaScreen> {
               width: 2.0,
             ),
           ),
-          child: _buildSampleMessageBubble(ctrl),
+          child: Center(
+            child: StoryMessageBubble(
+              username: ctrl.username,
+              messageText: 'pesanmu akan tampil di sini...',
+              widthFactor: 0.88,
+            ),
+          ),
         ),
 
         // Tag "Area pesan" kuning di kiri atas
@@ -558,94 +565,6 @@ class _TemaScreenState extends State<TemaScreen> {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildSampleMessageBubble(NglCreateController ctrl) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x30000000),
-            offset: Offset(0, 4),
-            blurRadius: 8,
-          ),
-        ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Header bubble: avatar + @username + kirimi aku pesan anonim
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
-            child: Row(
-              children: [
-                Container(
-                  width: 22,
-                  height: 22,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFD4D0E3),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(Icons.person, size: 14, color: Colors.white),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '@${ctrl.username}',
-                        style: TextStyle(
-                          fontFamily: SplashTypography.fontFredoka,
-                          fontFamilyFallback: SplashTypography.fontFallbackSans,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          color: SplashColors.ink,
-                        ),
-                      ),
-                      Text(
-                        'kirimi aku pesan anonim!',
-                        style: TextStyle(
-                          fontFamily: SplashTypography.fontFredoka,
-                          fontFamilyFallback: SplashTypography.fontFallbackSans,
-                          fontSize: 7.5,
-                          color: SplashColors.ink.withValues(alpha: 0.6),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // Message content area (Pink)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-            decoration: const BoxDecoration(
-              color: Color(0xFFF9A8D4),
-              borderRadius: BorderRadius.only(
-                bottomLeft: Radius.circular(16),
-                bottomRight: Radius.circular(16),
-              ),
-            ),
-            child: Text(
-              'pesanmu akan tampil di sini...',
-              style: TextStyle(
-                fontFamily: SplashTypography.fontSpaceMono,
-                fontFamilyFallback: SplashTypography.fontFallbackMono,
-                fontSize: 9.5,
-                fontWeight: FontWeight.w700,
-                color: const Color(0xFF4C0519),
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

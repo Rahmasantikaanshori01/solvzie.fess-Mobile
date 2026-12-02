@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:mobile/core/constants/colors.dart';
-import 'package:mobile/core/constants/typography.dart';
+import 'package:mobile/features/inbox/widgets/story_watermark.dart';
 import 'package:mobile/features/ngl_create/models/ngl_draft.dart';
 import 'package:mobile/features/ngl_create/services/image_picker_service.dart';
 import 'package:mobile/features/ngl_create/widgets/phone_preview.dart';
@@ -20,9 +20,9 @@ class StoryExportCanvas extends StatelessWidget {
   /// Card width is 85% of the 360px canvas width (~306px).
   static const double _exportBubbleWidth = logicalWidth * 0.85;
 
-  /// Safe bottom margin (~15% of 640px = 96px) so Instagram Story UI chrome
-  /// does not cover the footer logo.
-  static const double _logoBottomOffset = logicalHeight * 0.15;
+  /// Bottom margin (±5% of 640px = 32px) so watermark stays centered at the
+  /// bottom of the 9:16 canvas without colliding with bubblePosition.bawah.
+  static const double watermarkBottomOffset = logicalHeight * 0.05;
 
   final BackgroundType backgroundType;
   final PickedTemplateImage? photo;
@@ -141,9 +141,9 @@ class StoryExportCanvas extends StatelessWidget {
             ),
           ),
 
-          // 3. Message bubble (~85% width, safely above bottom logo)
+          // 3. Message bubble (~70% width, safely above bottom watermark)
           Padding(
-            padding: const EdgeInsets.only(top: 56, bottom: 132),
+            padding: const EdgeInsets.only(top: 56, bottom: 96),
             child: Align(
               alignment: _alignment,
               child: SizedBox(
@@ -159,50 +159,14 @@ class StoryExportCanvas extends StatelessWidget {
             ),
           ),
 
-          // 4. Solvzie.fess footer logo with ±15% bottom safe margin
+          // 4. Shared Solvzie.fess watermark fixed at bottom center
           if (showLogo)
-            Positioned(
-              bottom: _logoBottomOffset,
+            const Positioned(
+              bottom: watermarkBottomOffset,
               left: 0,
               right: 0,
               child: Center(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 26,
-                      height: 26,
-                      decoration: const BoxDecoration(
-                        color: SplashColors.mint,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.chat_bubble,
-                        color: SplashColors.teal,
-                        size: 16,
-                      ),
-                    ),
-                    const SizedBox(width: 7),
-                    Text(
-                      'solvzie.fess',
-                      style: TextStyle(
-                        fontFamily: SplashTypography.fontFredoka,
-                        fontFamilyFallback: SplashTypography.fontFallbackSans,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                        decoration: TextDecoration.none,
-                        shadows: const [
-                          Shadow(
-                            color: Color(0x80000000),
-                            offset: Offset(0, 2),
-                            blurRadius: 4,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+                child: StoryWatermark(),
               ),
             ),
         ],

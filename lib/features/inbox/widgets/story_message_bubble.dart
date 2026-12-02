@@ -7,13 +7,13 @@ import 'package:mobile/core/constants/typography.dart';
 class StoryMessageBubble extends StatelessWidget {
   final String username;
   final String messageText;
-  final String? songDisplay;
+  final double widthFactor;
 
   const StoryMessageBubble({
     super.key,
     required this.username,
     required this.messageText,
-    this.songDisplay,
+    this.widthFactor = 0.80,
   });
 
   static const List<Shadow> _textShadows = [
@@ -25,10 +25,8 @@ class StoryMessageBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool hasSong = songDisplay != null && songDisplay!.trim().isNotEmpty;
-
     return FractionallySizedBox(
-      widthFactor: 0.80,
+      widthFactor: widthFactor,
       child: Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(24),
@@ -140,50 +138,6 @@ class StoryMessageBubble extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (hasSong) ...[
-                    Container(
-                      width: double.infinity,
-                      height: 1,
-                      color: Colors.white.withValues(alpha: 0.25),
-                    ),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 5,
-                      ),
-                      color: Colors.white.withValues(alpha: 0.18),
-                      child: Row(
-                        children: [
-                          const Text(
-                            '♫',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 9.0,
-                              shadows: _textShadows,
-                            ),
-                          ),
-                          const SizedBox(width: 5),
-                          Expanded(
-                            child: Text(
-                              songDisplay!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontFamily: SplashTypography.fontSpaceMono,
-                                fontFamilyFallback:
-                                    SplashTypography.fontFallbackMono,
-                                fontSize: 6.8,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                                shadows: _textShadows,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
                 ],
               ),
             ),

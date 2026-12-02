@@ -105,7 +105,7 @@ class _ThemeEditorScreenState extends State<ThemeEditorScreen> {
     final confirmed = await TemplateModalDialog.showConfirmation(
       context: context,
       title: 'Template ini sudah polos tanpa teks?',
-      body: 'Bubble pesan, nama, dan lagu akan ditambahkan otomatis.',
+      body: 'Bubble pesan dan nama akan ditambahkan otomatis.',
       confirmLabel: 'Sudah polos',
     );
     if (confirmed != true || !mounted) return;
@@ -340,7 +340,7 @@ class _ThemeEditorScreenState extends State<ThemeEditorScreen> {
                                   ),
                                 ),
                                 child: Text(
-                                  'Template polos, tanpa teks from/to/song. Ukuran 1080×1920.',
+                                  'Template polos, tanpa teks tambahan. Ukuran 1080×1920.',
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
                                     fontFamily: SplashTypography.fontSpaceMono,

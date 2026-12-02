@@ -258,43 +258,27 @@ class _PesanScreenState extends State<PesanScreen> {
                                               ),
                                             ),
                                           ),
-                                          Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.stretch,
-                                            children: [
-                                              Padding(
-                                                padding:
-                                                    const EdgeInsets.fromLTRB(
-                                                  4,
-                                                  12,
-                                                  4,
-                                                  6,
-                                                ),
-                                                child: Text(
-                                                  message.text,
-                                                  style: TextStyle(
-                                                    fontFamily: SplashTypography
-                                                        .fontSpaceMono,
-                                                    fontFamilyFallback:
-                                                        SplashTypography
-                                                            .fontFallbackMono,
-                                                    fontSize: 16.5,
-                                                    fontWeight: FontWeight.w700,
-                                                    color: SplashColors.ink,
-                                                    height: 1.65,
-                                                  ),
-                                                ),
+                                          Padding(
+                                            padding: const EdgeInsets.fromLTRB(
+                                              4,
+                                              12,
+                                              4,
+                                              8,
+                                            ),
+                                            child: Text(
+                                              message.text,
+                                              style: TextStyle(
+                                                fontFamily: SplashTypography
+                                                    .fontSpaceMono,
+                                                fontFamilyFallback:
+                                                    SplashTypography
+                                                        .fontFallbackMono,
+                                                fontSize: 16.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: SplashColors.ink,
+                                                height: 1.65,
                                               ),
-                                              if (message.isSongfess &&
-                                                  message.songDisplay !=
-                                                      null) ...[
-                                                const SizedBox(height: 14),
-                                                _SongfessDetailCard(
-                                                  songDisplay:
-                                                      message.songDisplay!,
-                                                ),
-                                              ],
-                                            ],
+                                            ),
                                           ),
                                         ],
                                       ),
@@ -412,72 +396,6 @@ class _PesanScreenState extends State<PesanScreen> {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _SongfessDetailCard extends StatelessWidget {
-  final String songDisplay;
-
-  const _SongfessDetailCard({required this.songDisplay});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: SplashColors.inboxSongSurface,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [SplashColors.purple, SplashColors.blue],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(11),
-            ),
-            child: const Icon(
-              Icons.music_note_rounded,
-              color: SplashColors.white,
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Lagu buat kamu',
-                  style: TextStyle(
-                    fontFamily: SplashTypography.fontInter,
-                    fontFamilyFallback: SplashTypography.fontFallbackSans,
-                    fontSize: 11,
-                    color: SplashColors.inboxMetaText,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  songDisplay,
-                  style: TextStyle(
-                    fontFamily: SplashTypography.fontFredoka,
-                    fontFamilyFallback: SplashTypography.fontFallbackSans,
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    color: SplashColors.ink,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }

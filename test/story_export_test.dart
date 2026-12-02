@@ -8,6 +8,7 @@ import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/features/inbox/services/story_export_service.dart';
 import 'package:mobile/features/inbox/widgets/story_export_canvas.dart';
 import 'package:mobile/features/inbox/widgets/story_message_bubble.dart';
+import 'package:mobile/features/inbox/widgets/story_watermark.dart';
 import 'package:mobile/features/ngl_create/models/ngl_draft.dart';
 import 'package:mobile/features/ngl_create/services/image_picker_service.dart';
 
@@ -138,7 +139,6 @@ void main() {
                     child: const StoryMessageBubble(
                       username: 'raka',
                       messageText: 'semangat ujiannya ya!',
-                      songDisplay: 'Bergema Sampai Selamanya — Nadhif',
                     ),
                   ),
                 ),
@@ -148,15 +148,19 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      if (c.photo != null) {
-        await tester.runAsync(() async {
+      await tester.runAsync(() async {
+        await precacheImage(
+          const AssetImage(StoryWatermark.logoAssetPath),
+          tester.element(find.byType(StoryExportCanvas)),
+        );
+        if (c.photo != null) {
           await precacheImage(
             MemoryImage(c.photo!.bytes),
             tester.element(find.byType(StoryExportCanvas)),
           );
-        });
-        await tester.pumpAndSettle();
-      }
+        }
+      });
+      await tester.pumpAndSettle();
 
       final pngBytes = await tester.runAsync(() async {
         return const DefaultStoryExportService().capturePreview(boundaryKey);

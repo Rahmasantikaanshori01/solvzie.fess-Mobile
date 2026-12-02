@@ -261,7 +261,7 @@ void main() {
       await tester.pump();
       expect(find.byType(MessageRowCard), findsNWidgets(2));
 
-      // Tap songfess unread message (msg-2: second card) -> opens PesanScreen
+      // Tap unread message (msg-2: second card) -> opens PesanScreen
       await tester.tap(find.byType(MessageRowCard).at(1));
       await tester.pumpAndSettle();
 
@@ -269,9 +269,9 @@ void main() {
       expect(find.byType(AppBottomNav), findsNothing);
       expect(find.text('PESAN'), findsWidgets);
       expect(find.text('ANONIM'), findsOneWidget);
-      expect(find.text('Bergema Sampai Selamanya — Nadhif'), findsOneWidget);
+      expect(find.text('Lagu buat kamu'), findsNothing);
       expect(
-        find.text('lagu ini ngingetin aku sama waktu class meeting kemarin'),
+        find.text('terima kasih sudah jadi teman sekelas yang baik!'),
         findsOneWidget,
       );
 

@@ -335,7 +335,7 @@ class _CreateNglScreenState extends State<CreateNglScreen> {
                                           const SizedBox(width: 8),
                                           Expanded(
                                             child: Text(
-                                              'Satu NGL untuk semua: menfess + songfess.',
+                                              'Satu NGL untuk semua pesan anonim.',
                                               style: TextStyle(
                                                 fontFamily: SplashTypography.fontSpaceMono,
                                                 fontFamilyFallback:

@@ -96,13 +96,11 @@ class SplashColors {
   static const Color inboxPinkGrad = Color(0xFFFF4F8B);
   static const Color inboxEmptyTitle = Color(0xFF813FC6);
   static const Color inboxEmptyBody = Color(0xFF766F7E);
-  static const Color inboxSongSurface = Color(0xFFEEE4F4);
   static const Color inboxQuotePink = Color(0xFFE7B6F3);
   static const Color inboxMintShadow = Color(0xFF1F8A5B);
   static const Color inboxBubblePink = Color(0xFFF9A8D4);
   static const Color inboxBubbleInk = Color(0xFF4C0519);
   static const Color inboxBubbleAvatar = Color(0xFFD4D0E3);
-  static const Color inboxBubbleSongBg = Color(0xFF8B5CF6);
   static const Color inboxPreviewShadow = Color(0x60000000);
   static const Color inboxCardDropShadow = Color(0x661E1B3A);
 

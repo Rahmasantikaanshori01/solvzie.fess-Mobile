@@ -27,7 +27,6 @@ class MessageItem {
   final String id;
   final String nglId;
   final String body;
-  final String? song;
   final bool read;
   final bool archived;
   final DateTime createdAt;
@@ -36,7 +35,6 @@ class MessageItem {
     required this.id,
     required this.nglId,
     required this.body,
-    this.song,
     this.read = false,
     this.archived = false,
     required this.createdAt,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mobile/core/constants/colors.dart';
 import 'package:mobile/core/constants/typography.dart';
+import 'package:mobile/features/inbox/widgets/story_message_bubble.dart';
 import 'package:mobile/features/ngl_create/state/ngl_create_controller.dart';
 import 'package:mobile/features/ngl_create/widgets/back_header.dart';
 import 'package:mobile/features/ngl_create/widgets/phone_preview.dart';
@@ -111,7 +112,11 @@ class PratinjauScreen extends StatelessWidget {
                                 photo: controller.draftPhoto,
                                 gradientKey: controller.gradientKey,
                                 bubblePosition: controller.bubblePosition,
-                                child: _buildFullMessageBubble(),
+                                child: StoryMessageBubble(
+                                  username: controller.username,
+                                  messageText:
+                                      'semangat ujiannya ya! kamu pasti bisa.',
+                                ),
                               ),
 
                               const SizedBox(height: 18),
@@ -230,126 +235,6 @@ class PratinjauScreen extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildFullMessageBubble() {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x40000000),
-            offset: Offset(0, 5),
-            blurRadius: 10,
-          ),
-        ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // 1. Bubble Header
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
-            child: Row(
-              children: [
-                Container(
-                  width: 22,
-                  height: 22,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFD4D0E3),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(Icons.person, size: 14, color: Colors.white),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '@${controller.username}',
-                        style: TextStyle(
-                          fontFamily: SplashTypography.fontFredoka,
-                          fontFamilyFallback: SplashTypography.fontFallbackSans,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          color: SplashColors.ink,
-                        ),
-                      ),
-                      Text(
-                        'kirimi aku pesan anonim!',
-                        style: TextStyle(
-                          fontFamily: SplashTypography.fontFredoka,
-                          fontFamilyFallback: SplashTypography.fontFallbackSans,
-                          fontSize: 7.5,
-                          color: SplashColors.ink.withValues(alpha: 0.6),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // 2. Pink Message Box
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-            color: const Color(0xFFF9A8D4),
-            child: Text(
-              'semangat ujiannya ya! kamu pasti bisa.',
-              style: TextStyle(
-                fontFamily: SplashTypography.fontSpaceMono,
-                fontFamilyFallback: SplashTypography.fontFallbackMono,
-                fontSize: 9.5,
-                fontWeight: FontWeight.w700,
-                color: const Color(0xFF4C0519),
-              ),
-            ),
-          ),
-
-          // 3. Purple Song Strip
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: const BoxDecoration(
-              color: Color(0xFF8B5CF6),
-              borderRadius: BorderRadius.only(
-                bottomLeft: Radius.circular(16),
-                bottomRight: Radius.circular(16),
-              ),
-            ),
-            child: Row(
-              children: [
-                const Text(
-                  '♫',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 11,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'Anything You Want — Reality Club',
-                    style: TextStyle(
-                      fontFamily: SplashTypography.fontSpaceMono,
-                      fontFamilyFallback: SplashTypography.fontFallbackMono,
-                      fontSize: 8.5,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }

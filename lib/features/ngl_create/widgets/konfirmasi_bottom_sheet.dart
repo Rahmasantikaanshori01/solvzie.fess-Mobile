@@ -68,7 +68,7 @@ class KonfirmasiBottomSheet {
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              'Bubble pesan, nama, dan lagu akan ditambahkan otomatis.',
+                              'Bubble pesan dan nama akan ditambahkan otomatis.',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontFamily: SplashTypography.fontFredoka,

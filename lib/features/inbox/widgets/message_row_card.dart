@@ -50,10 +50,9 @@ class MessageRowCard extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                // 1. 54px envelope circle (+ optional songfess badge)
+                // 1. 54px envelope circle
                 _EnvelopeBadge(
                   isUnread: isUnread,
-                  isSongfess: message.isSongfess,
                 ),
                 const SizedBox(width: 12),
 
@@ -154,68 +153,35 @@ class MessageRowCard extends StatelessWidget {
 
 class _EnvelopeBadge extends StatelessWidget {
   final bool isUnread;
-  final bool isSongfess;
 
   const _EnvelopeBadge({
     required this.isUnread,
-    required this.isSongfess,
   });
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
+    return Container(
       width: 54,
       height: 54,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Container(
-            width: 54,
-            height: 54,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: isUnread
-                  ? const LinearGradient(
-                      colors: [
-                        SplashColors.inboxPurpleDeep,
-                        SplashColors.inboxBlueDeep,
-                      ],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    )
-                  : null,
-              color: isUnread ? null : SplashColors.inboxEnvelopeLavender,
-            ),
-            child: Center(
-              child: CustomPaint(
-                size: const Size(32, 23),
-                painter: _EnvelopeIconPainter(isUnread: isUnread),
-              ),
-            ),
-          ),
-          if (isSongfess)
-            Positioned(
-              right: -3,
-              bottom: -2,
-              child: Container(
-                width: 22,
-                height: 22,
-                decoration: BoxDecoration(
-                  color: SplashColors.inboxPurple,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: SplashColors.white,
-                    width: 2.0,
-                  ),
-                ),
-                child: const Icon(
-                  Icons.music_note_rounded,
-                  color: SplashColors.white,
-                  size: 12,
-                ),
-              ),
-            ),
-        ],
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: isUnread
+            ? const LinearGradient(
+                colors: [
+                  SplashColors.inboxPurpleDeep,
+                  SplashColors.inboxBlueDeep,
+                ],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              )
+            : null,
+        color: isUnread ? null : SplashColors.inboxEnvelopeLavender,
+      ),
+      child: Center(
+        child: CustomPaint(
+          size: const Size(32, 23),
+          painter: _EnvelopeIconPainter(isUnread: isUnread),
+        ),
       ),
     );
   }

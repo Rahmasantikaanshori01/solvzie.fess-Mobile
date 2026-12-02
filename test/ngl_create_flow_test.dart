@@ -220,11 +220,14 @@ void main() {
       await tester.pump();
 
       final previewFinder = find.byType(PhonePreview);
-      // Awalnya gradasi -> tidak ada Image.memory di dalam PhonePreview
-      expect(
-        find.descendant(of: previewFinder, matching: find.byType(Image)),
-        findsNothing,
+      final memoryPhotoInPreview = find.descendant(
+        of: previewFinder,
+        matching: find.byWidgetPredicate(
+          (w) => w is Image && w.image is MemoryImage,
+        ),
       );
+      // Awalnya gradasi -> tidak ada Image.memory di dalam PhonePreview
+      expect(memoryPhotoInPreview, findsNothing);
 
       // Tambah foto di Tema -> pratinjau SEKETIKA menampilkan Image.memory tanpa Simpan
       fakePicker.nextResult = PickedTemplateImage(
@@ -235,18 +238,12 @@ void main() {
       await tester.tap(find.text('+ Add image'));
       await tester.pump();
 
-      expect(
-        find.descendant(of: previewFinder, matching: find.byType(Image)),
-        findsOneWidget,
-      );
+      expect(memoryPhotoInPreview, findsOneWidget);
 
       // Pilih Gradasi acak -> pratinjau kembali ke gradasi seketika
       await tester.tap(find.text('Gradasi acak'));
       await tester.pump();
-      expect(
-        find.descendant(of: previewFinder, matching: find.byType(Image)),
-        findsNothing,
-      );
+      expect(memoryPhotoInPreview, findsNothing);
 
       // Pilih tile foto lagi -> pratinjau tampilkan foto lagi
       final photoTile = find.descendant(
@@ -255,10 +252,7 @@ void main() {
       );
       await tester.tap(photoTile.first);
       await tester.pump();
-      expect(
-        find.descendant(of: previewFinder, matching: find.byType(Image)),
-        findsOneWidget,
-      );
+      expect(memoryPhotoInPreview, findsOneWidget);
 
       // Delete image -> Hapus -> pratinjau kembali ke gradasi seketika
       await tester.tap(find.text('Delete image'));
@@ -267,10 +261,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(controller.draftBackgroundType, BackgroundType.gradient);
-      expect(
-        find.descendant(of: previewFinder, matching: find.byType(Image)),
-        findsNothing,
-      );
+      expect(memoryPhotoInPreview, findsNothing);
     });
 
     // ── Test 6: Konfirmasi Bottom Sheet untuk Foto ──

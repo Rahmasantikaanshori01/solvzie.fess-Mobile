@@ -233,41 +233,6 @@ class _ArchiveCard extends StatelessWidget {
                 ),
               ),
             ),
-            if (message.isSongfess && message.songDisplay != null) ...[
-              const SizedBox(height: 8),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                decoration: BoxDecoration(
-                  color: SplashColors.inboxSongSurface,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.music_note_rounded,
-                      size: 15,
-                      color: SplashColors.inboxPurple,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        message.songDisplay!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: SplashTypography.fontSpaceMono,
-                          fontFamilyFallback: SplashTypography.fontFallbackMono,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: SplashColors.ink,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
             const SizedBox(height: 12),
             GestureDetector(
               onTap: onRestore,

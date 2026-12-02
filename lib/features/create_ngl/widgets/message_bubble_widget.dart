@@ -7,13 +7,11 @@ import 'package:mobile/core/constants/typography.dart';
 class MessageBubbleWidget extends StatelessWidget {
   final String username;
   final String message;
-  final String? song;
 
   const MessageBubbleWidget({
     super.key,
     required this.username,
     required this.message,
-    this.song,
   });
 
   @override
@@ -104,46 +102,16 @@ class MessageBubbleWidget extends StatelessWidget {
             color: const Color(0xFFFF9FC9),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
             constraints: const BoxConstraints(minHeight: 65),
-            child: Text(
-              message,
-              style: TextStyle(
-                fontFamily: SplashTypography.fontSpaceMono,
-                fontFamilyFallback: SplashTypography.fontFallbackMono,
-                fontSize: 9.5,
-                fontWeight: FontWeight.w700,
-                color: SplashColors.ink,
-                height: 1.45,
-              ),
-            ),
-          ),
-
-          // ── Optional Song Bar ──
-          if (song != null && song!.isNotEmpty)
-            Container(
-              color: const Color(0xFF873F91),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.music_note_rounded,
-                    size: 13,
-                    color: Colors.white,
-                  ),
-                  const SizedBox(width: 5),
-                  Expanded(
-                    child: Text(
-                      song!,
-                      style: TextStyle(
-                        fontFamily: SplashTypography.fontSpaceMono,
-                        fontFamilyFallback: SplashTypography.fontFallbackMono,
-                        fontSize: 7.5,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
+              child: Text(
+                message,
+                style: TextStyle(
+                  fontFamily: SplashTypography.fontSpaceMono,
+                  fontFamilyFallback: SplashTypography.fontFallbackMono,
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w700,
+                  color: SplashColors.ink,
+                  height: 1.45,
+                ),
               ),
             ),
         ],

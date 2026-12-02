@@ -10,6 +10,7 @@ import 'package:mobile/features/inbox/services/story_export_service.dart';
 import 'package:mobile/features/inbox/widgets/inbox_header.dart';
 import 'package:mobile/features/inbox/widgets/story_export_canvas.dart';
 import 'package:mobile/features/inbox/widgets/story_message_bubble.dart';
+import 'package:mobile/features/inbox/widgets/story_watermark.dart';
 import 'package:mobile/features/ngl_create/models/ngl_draft.dart';
 import 'package:mobile/features/ngl_create/repository/ngl_repository.dart';
 import 'package:mobile/features/ngl_create/services/image_picker_service.dart';
@@ -86,7 +87,11 @@ class _StoryScreenState extends State<StoryScreen> {
   }
 
   Future<Uint8List> _prepareAndCaptureExport(PickedTemplateImage? photo) async {
-    if (photo != null) {
+    await precacheImage(
+      const AssetImage(StoryWatermark.logoAssetPath),
+      context,
+    );
+    if (photo != null && mounted) {
       await precacheImage(MemoryImage(photo.bytes), context);
     }
     await Future.delayed(const Duration(milliseconds: 100));
@@ -344,7 +349,6 @@ class _StoryScreenState extends State<StoryScreen> {
                     child: StoryMessageBubble(
                       username: widget.username,
                       messageText: message.text,
-                      songDisplay: message.songDisplay,
                     ),
                   ),
                 ),
@@ -377,7 +381,6 @@ class _StoryScreenState extends State<StoryScreen> {
                               child: StoryMessageBubble(
                                 username: widget.username,
                                 messageText: message.text,
-                                songDisplay: message.songDisplay,
                               ),
                             ),
                             const SizedBox(height: 20),
