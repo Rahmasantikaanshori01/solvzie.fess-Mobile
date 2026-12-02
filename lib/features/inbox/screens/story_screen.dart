@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:mobile/core/constants/colors.dart';
 import 'package:mobile/core/constants/typography.dart';
@@ -6,6 +8,7 @@ import 'package:mobile/features/inbox/repository/message_repository.dart';
 import 'package:mobile/features/inbox/screens/arsip_screen.dart';
 import 'package:mobile/features/inbox/services/story_export_service.dart';
 import 'package:mobile/features/inbox/widgets/inbox_header.dart';
+import 'package:mobile/features/inbox/widgets/story_export_canvas.dart';
 import 'package:mobile/features/inbox/widgets/story_message_bubble.dart';
 import 'package:mobile/features/ngl_create/models/ngl_draft.dart';
 import 'package:mobile/features/ngl_create/repository/ngl_repository.dart';
@@ -34,7 +37,7 @@ class StoryScreen extends StatefulWidget {
 }
 
 class _StoryScreenState extends State<StoryScreen> {
-  final GlobalKey _previewBoundaryKey = GlobalKey();
+  final GlobalKey _exportBoundaryKey = GlobalKey();
   bool _isExporting = false;
 
   StoryExportService get _exportService =>
@@ -47,16 +50,16 @@ class _StoryScreenState extends State<StoryScreen> {
     return null;
   }
 
-  void _showToast(String message) {
+  void _showToast(String message, {bool isError = false}) {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         backgroundColor: SplashColors.tealDark,
         content: Row(
           children: [
-            const Icon(
-              Icons.check_circle_outline,
-              color: SplashColors.mint,
+            Icon(
+              isError ? Icons.error_outline : Icons.check_circle_outline,
+              color: isError ? SplashColors.yellow : SplashColors.mint,
               size: 18,
             ),
             const SizedBox(width: 8),
@@ -82,10 +85,21 @@ class _StoryScreenState extends State<StoryScreen> {
     );
   }
 
-  Future<void> _handleShare(MessageItem message) async {
+  Future<Uint8List> _prepareAndCaptureExport(PickedTemplateImage? photo) async {
+    if (photo != null) {
+      await precacheImage(MemoryImage(photo.bytes), context);
+    }
+    await Future.delayed(const Duration(milliseconds: 100));
+    return _exportService.capturePreview(_exportBoundaryKey);
+  }
+
+  Future<void> _handleShare(
+    MessageItem message,
+    PickedTemplateImage? photo,
+  ) async {
     if (_isExporting) return;
     setState(() => _isExporting = true);
-    final pngBytes = await _exportService.capturePreview(_previewBoundaryKey);
+    final pngBytes = await _prepareAndCaptureExport(photo);
     final result = await _exportService.shareStory(
       pngBytes,
       fileName: 'solvzie-story-${message.id}',
@@ -93,20 +107,23 @@ class _StoryScreenState extends State<StoryScreen> {
     );
     if (!mounted) return;
     setState(() => _isExporting = false);
-    _showToast(result.message);
+    _showToast(result.message, isError: !result.success);
   }
 
-  Future<void> _handleSaveToGallery(MessageItem message) async {
+  Future<void> _handleSaveToGallery(
+    MessageItem message,
+    PickedTemplateImage? photo,
+  ) async {
     if (_isExporting) return;
     setState(() => _isExporting = true);
-    final pngBytes = await _exportService.capturePreview(_previewBoundaryKey);
+    final pngBytes = await _prepareAndCaptureExport(photo);
     final result = await _exportService.saveToGallery(
       pngBytes,
       fileName: 'solvzie-story-${message.id}',
     );
     if (!mounted) return;
     setState(() => _isExporting = false);
-    _showToast(result.message);
+    _showToast(result.message, isError: !result.success);
   }
 
   Future<void> _confirmMoveToArchive(MessageItem message) async {
@@ -303,41 +320,71 @@ class _StoryScreenState extends State<StoryScreen> {
 
     return Scaffold(
       backgroundColor: SplashColors.tealDeep,
-      body: InboxGridBackground(
-        child: SafeArea(
-          child: Column(
-            children: [
-              InboxBackHeader(
-                title: 'STORY',
-                pill: 'PRATINJAU',
-                onBack: () => Navigator.of(context).pop(),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          // Full-bleed 9:16 (360x640 -> 1080x1920 @ 3.0x) export canvas rendered
+          // behind the opaque screen so it stays laid out & painted cleanly.
+          IgnorePointer(
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: OverflowBox(
+                minWidth: StoryExportCanvas.logicalWidth,
+                maxWidth: StoryExportCanvas.logicalWidth,
+                minHeight: StoryExportCanvas.logicalHeight,
+                maxHeight: StoryExportCanvas.logicalHeight,
+                alignment: Alignment.topLeft,
+                child: RepaintBoundary(
+                  key: _exportBoundaryKey,
+                  child: StoryExportCanvas(
+                    backgroundType: backgroundType,
+                    photo: photo,
+                    gradientKey: gradientKey,
+                    bubblePosition: bubblePosition,
+                    child: StoryMessageBubble(
+                      username: widget.username,
+                      messageText: message.text,
+                      songDisplay: message.songDisplay,
+                    ),
+                  ),
+                ),
               ),
-              Expanded(
-                child: SingleChildScrollView(
-                  physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(20, 6, 20, 28),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      RepaintBoundary(
-                        key: _previewBoundaryKey,
-                        child: PhonePreview(
-                          backgroundType: backgroundType,
-                          photo: photo,
-                          gradientKey: gradientKey,
-                          bubblePosition: bubblePosition,
-                          child: StoryMessageBubble(
-                            username: widget.username,
-                            messageText: message.text,
-                            songDisplay: message.songDisplay,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 20),
+            ),
+          ),
+          ColoredBox(
+            color: SplashColors.tealDeep,
+            child: InboxGridBackground(
+              child: SafeArea(
+                child: Column(
+                  children: [
+                    InboxBackHeader(
+                      title: 'STORY',
+                      pill: 'PRATINJAU',
+                      onBack: () => Navigator.of(context).pop(),
+                    ),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        physics: const BouncingScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(20, 6, 20, 28),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            PhonePreview(
+                              backgroundType: backgroundType,
+                              photo: photo,
+                              gradientKey: gradientKey,
+                              bubblePosition: bubblePosition,
+                              child: StoryMessageBubble(
+                                username: widget.username,
+                                messageText: message.text,
+                                songDisplay: message.songDisplay,
+                              ),
+                            ),
+                            const SizedBox(height: 20),
 
-                      // Primary share button
-                      GestureDetector(
-                        onTap: () => _handleShare(message),
+                            // Primary share button
+                            GestureDetector(
+                              onTap: () => _handleShare(message, photo),
                         child: Container(
                           height: 52,
                           decoration: BoxDecoration(
@@ -395,7 +442,7 @@ class _StoryScreenState extends State<StoryScreen> {
                         children: [
                           Expanded(
                             child: GestureDetector(
-                              onTap: () => _handleSaveToGallery(message),
+                              onTap: () => _handleSaveToGallery(message, photo),
                               child: Container(
                                 height: 48,
                                 decoration: BoxDecoration(
@@ -518,6 +565,9 @@ class _StoryScreenState extends State<StoryScreen> {
             ],
           ),
         ),
+      ),
+          ),
+        ],
       ),
     );
   }

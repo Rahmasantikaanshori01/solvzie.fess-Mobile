@@ -1,8 +1,9 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
-import 'package:mobile/core/constants/colors.dart';
 import 'package:mobile/core/constants/typography.dart';
 
-/// Message bubble rendered inside [PhonePreview] on [StoryScreen].
+/// Frosted-glass message bubble rendered inside [PhonePreview] and [StoryExportCanvas].
 class StoryMessageBubble extends StatelessWidget {
   final String username;
   final String messageText;
@@ -15,125 +16,179 @@ class StoryMessageBubble extends StatelessWidget {
     this.songDisplay,
   });
 
+  static const List<Shadow> _textShadows = [
+    Shadow(
+      color: Color(0x40000000), // black @ 0.25 alpha
+      blurRadius: 6,
+    ),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final bool hasSong = songDisplay != null && songDisplay!.trim().isNotEmpty;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: SplashColors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: SplashColors.white, width: 1.5),
-        boxShadow: const [
-          BoxShadow(
-            color: SplashColors.inboxCardDropShadow,
-            offset: Offset(0, 5),
-            blurRadius: 10,
-          ),
-        ],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
-            child: Row(
-              children: [
-                Container(
-                  width: 22,
-                  height: 22,
-                  decoration: const BoxDecoration(
-                    color: SplashColors.inboxBubbleAvatar,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.person,
-                    size: 14,
-                    color: SplashColors.white,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '@$username',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: SplashTypography.fontFredoka,
-                          fontFamilyFallback: SplashTypography.fontFallbackSans,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          color: SplashColors.ink,
-                        ),
-                      ),
-                      Text(
-                        'kirimi aku pesan anonim!',
-                        style: TextStyle(
-                          fontFamily: SplashTypography.fontFredoka,
-                          fontFamilyFallback: SplashTypography.fontFallbackSans,
-                          fontSize: 7.5,
-                          color: SplashColors.ink.withValues(alpha: 0.6),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+    return FractionallySizedBox(
+      widthFactor: 0.80,
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(24),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.12),
+              blurRadius: 24,
+              offset: const Offset(0, 8),
             ),
-          ),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-            color: SplashColors.inboxBubblePink,
-            child: Text(
-              messageText,
-              style: TextStyle(
-                fontFamily: SplashTypography.fontSpaceMono,
-                fontFamilyFallback: SplashTypography.fontFallbackMono,
-                fontSize: 9.5,
-                fontWeight: FontWeight.w700,
-                color: SplashColors.inboxBubbleInk,
-                height: 1.4,
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(24),
+          child: BackdropFilter(
+            filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(24),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Colors.white.withValues(alpha: 0.30),
+                    Colors.white.withValues(alpha: 0.12),
+                  ],
+                ),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.40),
+                  width: 1.5,
+                ),
               ),
-            ),
-          ),
-          if (hasSong)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              color: SplashColors.inboxBubbleSongBg,
-              child: Row(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text(
-                    '♫',
-                    style: TextStyle(
-                      color: SplashColors.white,
-                      fontSize: 11,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 6.5, 8, 5.5),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 18,
+                          height: 18,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.25),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.person,
+                            size: 11,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '@$username',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: SplashTypography.fontFredoka,
+                                  fontFamilyFallback:
+                                      SplashTypography.fontFallbackSans,
+                                  fontSize: 8.0,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                  shadows: _textShadows,
+                                ),
+                              ),
+                              Text(
+                                'kirimi aku pesan anonim!',
+                                style: TextStyle(
+                                  fontFamily: SplashTypography.fontFredoka,
+                                  fontFamilyFallback:
+                                      SplashTypography.fontFallbackSans,
+                                  fontSize: 6.0,
+                                  color: Colors.white.withValues(alpha: 0.90),
+                                  shadows: _textShadows,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 6),
-                  Expanded(
+                  Container(
+                    width: double.infinity,
+                    height: 1,
+                    color: Colors.white.withValues(alpha: 0.25),
+                  ),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 9.5,
+                    ),
                     child: Text(
-                      songDisplay!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      messageText,
                       style: TextStyle(
                         fontFamily: SplashTypography.fontSpaceMono,
                         fontFamilyFallback: SplashTypography.fontFallbackMono,
-                        fontSize: 8.5,
+                        fontSize: 7.6,
                         fontWeight: FontWeight.w700,
-                        color: SplashColors.white,
+                        color: Colors.white,
+                        height: 1.4,
+                        shadows: _textShadows,
                       ),
                     ),
                   ),
+                  if (hasSong) ...[
+                    Container(
+                      width: double.infinity,
+                      height: 1,
+                      color: Colors.white.withValues(alpha: 0.25),
+                    ),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 5,
+                      ),
+                      color: Colors.white.withValues(alpha: 0.18),
+                      child: Row(
+                        children: [
+                          const Text(
+                            '♫',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 9.0,
+                              shadows: _textShadows,
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              songDisplay!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: SplashTypography.fontSpaceMono,
+                                fontFamilyFallback:
+                                    SplashTypography.fontFallbackMono,
+                                fontSize: 6.8,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                                shadows: _textShadows,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
-        ],
+          ),
+        ),
       ),
     );
   }

@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 
-/// Representation of a template image chosen by the user.
+/// Representation of a template or profile image chosen by the user.
 /// Supports both Uint8List (works in Web & Mobile) and optional file path (mobile only).
 class PickedTemplateImage {
   final String id;
@@ -20,11 +22,17 @@ class PickedTemplateImage {
 /// Interface for picking images to enable unit/widget test mocking.
 abstract class ImagePickerService {
   Future<PickedTemplateImage?> pickTemplateImage();
+
+  Future<PickedTemplateImage?> pickProfileImage({
+    required ImageSource source,
+    BuildContext? context,
+  });
 }
 
-/// Default implementation using image_picker package.
+/// Default implementation using `image_picker` and `image_cropper`.
 class DefaultImagePickerService implements ImagePickerService {
   final ImagePicker _picker = ImagePicker();
+  final ImageCropper _cropper = ImageCropper();
 
   @override
   Future<PickedTemplateImage?> pickTemplateImage() async {
@@ -54,15 +62,71 @@ class DefaultImagePickerService implements ImagePickerService {
       rethrow;
     }
   }
+
+  @override
+  Future<PickedTemplateImage?> pickProfileImage({
+    required ImageSource source,
+    BuildContext? context,
+  }) async {
+    try {
+      final XFile? picked = await _picker.pickImage(
+        source: source,
+        maxWidth: 1024,
+        maxHeight: 1024,
+        imageQuality: 90,
+      );
+      if (picked == null) return null;
+
+      final CroppedFile? cropped = await _cropper.cropImage(
+        sourcePath: picked.path,
+        aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
+        maxWidth: 512,
+        maxHeight: 512,
+        compressFormat: ImageCompressFormat.jpg,
+        compressQuality: 80,
+        uiSettings: [
+          AndroidUiSettings(
+            toolbarTitle: 'Potong Foto Profil',
+            initAspectRatio: CropAspectRatioPreset.square,
+            lockAspectRatio: true,
+          ),
+          IOSUiSettings(
+            title: 'Potong Foto Profil',
+            aspectRatioLockEnabled: true,
+            resetAspectRatioEnabled: false,
+          ),
+        ],
+      );
+      if (cropped == null) return null;
+
+      final bytes = await cropped.readAsBytes();
+      return PickedTemplateImage(
+        id: DateTime.now().microsecondsSinceEpoch.toString(),
+        bytes: bytes,
+        path: kIsWeb ? null : cropped.path,
+        name: 'avatar.jpg',
+      );
+    } catch (e) {
+      debugPrint('DefaultImagePickerService.pickProfileImage error: $e');
+      rethrow;
+    }
+  }
 }
 
 /// Fake implementation for automated testing.
 class FakeImagePickerService implements ImagePickerService {
   PickedTemplateImage? nextResult;
+  PickedTemplateImage? nextProfileResult;
   bool shouldThrow = false;
   int pickCallCount = 0;
+  int profilePickCallCount = 0;
+  ImageSource? lastProfileSource;
 
-  FakeImagePickerService({this.nextResult, this.shouldThrow = false});
+  FakeImagePickerService({
+    this.nextResult,
+    this.nextProfileResult,
+    this.shouldThrow = false,
+  });
 
   @override
   Future<PickedTemplateImage?> pickTemplateImage() async {
@@ -71,5 +135,18 @@ class FakeImagePickerService implements ImagePickerService {
       throw Exception('Simulated picker error');
     }
     return nextResult;
+  }
+
+  @override
+  Future<PickedTemplateImage?> pickProfileImage({
+    required ImageSource source,
+    BuildContext? context,
+  }) async {
+    profilePickCallCount++;
+    lastProfileSource = source;
+    if (shouldThrow) {
+      throw Exception('Simulated profile picker error');
+    }
+    return nextProfileResult;
   }
 }

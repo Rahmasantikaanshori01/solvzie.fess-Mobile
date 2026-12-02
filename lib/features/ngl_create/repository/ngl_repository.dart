@@ -32,8 +32,9 @@ abstract class NglRepository extends ChangeNotifier {
   int get unreadMessageCount;
 
   Future<List<NglItem>> getNgls();
-  Future<bool> isSlugAvailable(String slug);
+  Future<bool> isSlugAvailable(String slug, {String? excludeNglId});
   Future<void> addNgl(NglItem item);
+  Future<void> updateNgl(NglItem item);
   Future<void> toggleActive(String id);
   Future<void> softDelete(String id);
 }
@@ -211,13 +212,16 @@ class MockNglRepository extends NglRepository {
   Future<List<NglItem>> getNgls() async => ngls;
 
   @override
-  Future<bool> isSlugAvailable(String slug) async {
+  Future<bool> isSlugAvailable(String slug, {String? excludeNglId}) async {
     final normalized = slug.trim().toLowerCase();
     if (_reservedSlugs.contains(normalized)) {
       return false;
     }
     final exists = _items.any(
-      (item) => !item.deleted && item.slug.toLowerCase() == normalized,
+      (item) =>
+          !item.deleted &&
+          item.id != excludeNglId &&
+          item.slug.toLowerCase() == normalized,
     );
     return !exists;
   }
@@ -225,6 +229,14 @@ class MockNglRepository extends NglRepository {
   @override
   Future<void> addNgl(NglItem item) async {
     _items.insert(0, item);
+    notifyListeners();
+  }
+
+  @override
+  Future<void> updateNgl(NglItem item) async {
+    final idx = _items.indexWhere((existing) => existing.id == item.id && !existing.deleted);
+    if (idx == -1) return;
+    _items[idx] = item;
     notifyListeners();
   }
 

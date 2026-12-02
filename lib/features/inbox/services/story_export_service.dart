@@ -1,9 +1,13 @@
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:gal/gal.dart';
+import 'package:mobile/core/config/app_config.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 /// Result of saving or sharing a rendered story card.
@@ -17,8 +21,8 @@ class StoryExportResult {
   });
 }
 
-/// Abstract service wrapping story capture, gallery saving, and share sheet actions
-/// so widget tests can supply a fake implementation and web has a safe fallback.
+/// Abstract service wrapping story capture, gallery saving, and Instagram Story
+/// sharing so widget tests can supply a fake implementation.
 abstract class StoryExportService {
   Future<Uint8List> capturePreview(GlobalKey boundaryKey);
 
@@ -34,9 +38,14 @@ abstract class StoryExportService {
   });
 }
 
-/// Production implementation backed by `gal` (Android/iOS) and `share_plus`
-/// with graceful fallbacks on Flutter Web.
+/// Production implementation that exports a 1080x1920 PNG (360x640 @ 3.0x),
+/// shares directly to Instagram Story as a full-screen background asset, and
+/// falls back cleanly to the system share sheet if Instagram is unavailable.
 class DefaultStoryExportService implements StoryExportService {
+  static const MethodChannel _instagramChannel =
+      MethodChannel('com.solvzie.fess/instagram_story');
+  static const double exportPixelRatio = 3.0;
+
   const DefaultStoryExportService();
 
   @override
@@ -44,11 +53,20 @@ class DefaultStoryExportService implements StoryExportService {
     try {
       final renderObject = boundaryKey.currentContext?.findRenderObject();
       if (renderObject is RenderRepaintBoundary) {
-        final ui.Image image = await renderObject.toImage(pixelRatio: 2.5);
-        final byteData =
-            await image.toByteData(format: ui.ImageByteFormat.png);
-        if (byteData != null) {
-          return byteData.buffer.asUint8List();
+        if (renderObject.debugNeedsPaint) {
+          WidgetsBinding.instance.scheduleFrame();
+          await Future.delayed(const Duration(milliseconds: 100));
+        }
+        final ui.Image image =
+            await renderObject.toImage(pixelRatio: exportPixelRatio);
+        try {
+          final byteData =
+              await image.toByteData(format: ui.ImageByteFormat.png);
+          if (byteData != null) {
+            return byteData.buffer.asUint8List();
+          }
+        } finally {
+          image.dispose();
         }
       }
     } catch (_) {
@@ -62,8 +80,14 @@ class DefaultStoryExportService implements StoryExportService {
     Uint8List pngBytes, {
     required String fileName,
   }) async {
+    if (pngBytes.isEmpty) {
+      return const StoryExportResult(
+        success: false,
+        message: 'Gagal menyiapkan gambar story.',
+      );
+    }
+
     if (kIsWeb) {
-      // Web fallback: offer native share sheet or inform user cleanly.
       try {
         await SharePlus.instance.share(
           ShareParams(
@@ -105,6 +129,109 @@ class DefaultStoryExportService implements StoryExportService {
 
   @override
   Future<StoryExportResult> shareStory(
+    Uint8List pngBytes, {
+    required String fileName,
+    String? caption,
+  }) async {
+    if (pngBytes.isEmpty) {
+      return const StoryExportResult(
+        success: false,
+        message: 'Gagal menyiapkan gambar story.',
+      );
+    }
+
+    if (kIsWeb) {
+      return _shareViaSystemSheetBytes(
+        pngBytes,
+        fileName: fileName,
+        caption: caption,
+      );
+    }
+
+    final File tempFile;
+    try {
+      final tempDir = await getTemporaryDirectory();
+      final sanitized = fileName.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+      tempFile = File('${tempDir.path}/$sanitized.png');
+      await tempFile.writeAsBytes(pngBytes, flush: true);
+    } catch (_) {
+      return _shareViaSystemSheetBytes(
+        pngBytes,
+        fileName: fileName,
+        caption: caption,
+      );
+    }
+
+    try {
+      final shared = await _instagramChannel.invokeMethod<bool>(
+        'shareToInstagramStory',
+        <String, dynamic>{
+          'filePath': tempFile.path,
+          'facebookAppId': AppConfig.facebookAppId,
+        },
+      );
+      if (shared == true) {
+        return const StoryExportResult(
+          success: true,
+          message: 'Membuka Instagram Story...',
+        );
+      }
+    } on PlatformException catch (e) {
+      if (e.code == 'INSTAGRAM_NOT_INSTALLED') {
+        return _shareFallbackAfterMissingInstagram(
+          tempFile,
+          fileName: fileName,
+          caption: caption,
+        );
+      }
+    } on MissingPluginException {
+      return _shareFallbackAfterMissingInstagram(
+        tempFile,
+        fileName: fileName,
+        caption: caption,
+      );
+    } catch (_) {
+      // Fall through to system share sheet below.
+    }
+
+    return _shareFallbackAfterMissingInstagram(
+      tempFile,
+      fileName: fileName,
+      caption: caption,
+    );
+  }
+
+  Future<StoryExportResult> _shareFallbackAfterMissingInstagram(
+    File file, {
+    required String fileName,
+    String? caption,
+  }) async {
+    try {
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [
+            XFile(
+              file.path,
+              mimeType: 'image/png',
+              name: '$fileName.png',
+            ),
+          ],
+          text: caption,
+        ),
+      );
+      return const StoryExportResult(
+        success: true,
+        message: 'Instagram belum terpasang, membuka bagikan lainnya...',
+      );
+    } catch (_) {
+      return const StoryExportResult(
+        success: false,
+        message: 'Instagram belum terpasang',
+      );
+    }
+  }
+
+  Future<StoryExportResult> _shareViaSystemSheetBytes(
     Uint8List pngBytes, {
     required String fileName,
     String? caption,

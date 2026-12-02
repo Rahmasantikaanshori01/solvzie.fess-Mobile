@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mobile/core/constants/colors.dart';
 import 'package:mobile/features/auth/login_screen.dart';
@@ -12,6 +15,7 @@ import 'package:mobile/features/ngl_create/services/image_picker_service.dart';
 import 'package:mobile/features/ngl_create/state/ngl_create_controller.dart';
 import 'package:mobile/features/profile/repository/account_repository.dart';
 import 'package:mobile/features/profile/screens/profile_screen.dart';
+import 'package:mobile/features/profile/state/profile_notifier.dart';
 import 'package:mobile/features/shell/widgets/app_bottom_nav.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -27,6 +31,7 @@ class MainShell extends StatefulWidget {
   final SharedPreferences? preferences;
   final ImagePickerService? imagePickerService;
   final StoryExportService? storyExportService;
+  final Future<Directory> Function()? documentsDirectoryProvider;
   final int initialTab;
 
   const MainShell({
@@ -38,6 +43,7 @@ class MainShell extends StatefulWidget {
     this.preferences,
     this.imagePickerService,
     this.storyExportService,
+    this.documentsDirectoryProvider,
     this.initialTab = 0,
   });
 
@@ -79,6 +85,24 @@ class _MainShellState extends State<MainShell> {
         _accountRepository is MockAccountRepository) {
       (_accountRepository as MockAccountRepository)
           .initFromLogin(widget.username);
+    }
+    _restorePersistedAvatar();
+  }
+
+  Future<void> _restorePersistedAvatar() async {
+    final prefs = widget.preferences ?? await SharedPreferences.getInstance();
+    if (!mounted) return;
+    final acc = _accountRepository.account;
+    final key =
+        '$kProfileAvatarPathPrefPrefix${acc.id.isNotEmpty ? acc.id : 'default'}';
+    final storedPath = prefs.getString(key);
+    if (storedPath == null || storedPath.isEmpty) return;
+    if (!kIsWeb && !File(storedPath).existsSync()) {
+      await prefs.remove(key);
+      return;
+    }
+    if (acc.avatarPath != storedPath) {
+      await _accountRepository.updateAvatar(avatarPath: storedPath);
     }
   }
 
@@ -153,6 +177,8 @@ class _MainShellState extends State<MainShell> {
                   children: [
                     HomeScreen(
                       username: username,
+                      avatarPath: _accountRepository.account.avatarPath,
+                      avatarUrl: _accountRepository.account.avatarUrl,
                       repository: _repository,
                       messageRepository: _messageRepository,
                       showBottomNav: false,
@@ -163,6 +189,8 @@ class _MainShellState extends State<MainShell> {
                     LinksScreen(
                       repository: _repository,
                       messageRepository: _messageRepository,
+                      imagePickerService: widget.imagePickerService,
+                      username: username,
                       onCreateNgl: _openCreateNgl,
                     ),
                     InboxScreen(
@@ -175,6 +203,9 @@ class _MainShellState extends State<MainShell> {
                       username: username,
                       accountRepository: _accountRepository,
                       preferences: widget.preferences,
+                      imagePickerService: widget.imagePickerService,
+                      documentsDirectoryProvider:
+                          widget.documentsDirectoryProvider,
                       onLogout: _handleLogout,
                     ),
                   ],

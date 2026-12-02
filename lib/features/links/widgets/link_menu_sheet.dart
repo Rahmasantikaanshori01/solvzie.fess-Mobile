@@ -10,6 +10,8 @@ class LinkMenuSheet {
   static Future<void> show({
     required BuildContext context,
     required NglItem ngl,
+    VoidCallback? onEditDesign,
+    VoidCallback? onEditLink,
     required Future<void> Function() onSoftDelete,
   }) async {
     await showModalBottomSheet<void>(
@@ -64,14 +66,7 @@ class LinkMenuSheet {
                   color: SplashColors.ink,
                   onTap: () {
                     Navigator.of(sheetContext).pop();
-                    // // TODO(step-6): implement edit desain flow
-                    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Segera hadir'),
-                        duration: Duration(seconds: 2),
-                      ),
-                    );
+                    onEditDesign?.call();
                   },
                 ),
                 const SizedBox(height: 4),
@@ -81,14 +76,7 @@ class LinkMenuSheet {
                   color: SplashColors.ink,
                   onTap: () {
                     Navigator.of(sheetContext).pop();
-                    // // TODO(step-6): implement edit link flow
-                    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Segera hadir'),
-                        duration: Duration(seconds: 2),
-                      ),
-                    );
+                    onEditLink?.call();
                   },
                 ),
                 const Padding(

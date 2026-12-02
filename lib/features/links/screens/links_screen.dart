@@ -3,12 +3,19 @@ import 'package:mobile/core/constants/colors.dart';
 import 'package:mobile/core/constants/typography.dart';
 import 'package:mobile/features/inbox/repository/message_repository.dart';
 import 'package:mobile/features/links/widgets/link_card.dart';
+import 'package:mobile/features/ngl_create/models/ngl_draft.dart';
 import 'package:mobile/features/ngl_create/repository/ngl_repository.dart';
+import 'package:mobile/features/ngl_create/screens/buat_ngl_screen.dart';
+import 'package:mobile/features/ngl_create/screens/tema_screen.dart';
+import 'package:mobile/features/ngl_create/services/image_picker_service.dart';
+import 'package:mobile/features/ngl_create/state/ngl_create_controller.dart';
 
 /// Real Links management page ("LINK") connected to the shared [NglRepository] and [MessageRepository].
 class LinksScreen extends StatelessWidget {
   final NglRepository repository;
   final MessageRepository? messageRepository;
+  final ImagePickerService? imagePickerService;
+  final String username;
   final VoidCallback onCreateNgl;
   final bool isLoading;
 
@@ -16,9 +23,86 @@ class LinksScreen extends StatelessWidget {
     super.key,
     required this.repository,
     this.messageRepository,
+    this.imagePickerService,
+    this.username = 'solvera',
     required this.onCreateNgl,
     this.isLoading = false,
   });
+
+  void _showToast(BuildContext context, String message) {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: SplashColors.tealDark,
+        content: Row(
+          children: [
+            const Icon(
+              Icons.check_circle_outline,
+              color: SplashColors.mint,
+              size: 18,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              message,
+              style: TextStyle(
+                fontFamily: SplashTypography.fontFredoka,
+                fontFamilyFallback: SplashTypography.fontFallbackSans,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: SplashColors.white,
+              ),
+            ),
+          ],
+        ),
+        duration: const Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 96),
+      ),
+    );
+  }
+
+  Future<void> _openEditDesign(BuildContext context, NglItem ngl) async {
+    final controller = NglCreateController(
+      repository: repository,
+      imagePickerService: imagePickerService ?? DefaultImagePickerService(),
+      username: username,
+      mode: NglFormMode.editDesign,
+      editingNgl: ngl,
+    );
+
+    await Navigator.of(context, rootNavigator: true).push<bool>(
+      MaterialPageRoute(
+        builder: (context) => TemaScreen(controller: controller),
+      ),
+    );
+
+    if (controller.isSaved && context.mounted) {
+      _showToast(context, 'Desain diperbarui');
+    }
+    controller.dispose();
+  }
+
+  Future<void> _openEditLink(BuildContext context, NglItem ngl) async {
+    final controller = NglCreateController(
+      repository: repository,
+      imagePickerService: imagePickerService ?? DefaultImagePickerService(),
+      username: username,
+      mode: NglFormMode.editLink,
+      editingNgl: ngl,
+    );
+
+    await Navigator.of(context, rootNavigator: true).push<bool>(
+      MaterialPageRoute(
+        builder: (context) => BuatNglScreen(controller: controller),
+      ),
+    );
+
+    if (controller.isSaved && context.mounted) {
+      _showToast(context, 'Link diperbarui');
+    }
+    controller.dispose();
+  }
 
   MessageRepository get _msgRepo {
     if (messageRepository != null) return messageRepository!;
@@ -184,6 +268,10 @@ class LinksScreen extends StatelessWidget {
                                                 msgRepo.unreadCountForNgl(ngl.id),
                                             onToggleActive: () =>
                                                 repository.toggleActive(ngl.id),
+                                            onEditDesign: () =>
+                                                _openEditDesign(context, ngl),
+                                            onEditLink: () =>
+                                                _openEditLink(context, ngl),
                                             onSoftDelete: () =>
                                                 repository.softDelete(ngl.id),
                                           );

@@ -1,5 +1,11 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:mobile/features/ngl_create/services/image_picker_service.dart';
 import 'package:mobile/features/profile/repository/account_repository.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Accordion sections inside Profile settings card.
@@ -8,16 +14,23 @@ enum ProfileSection { none, editProfil, ubahPassword }
 /// Key for storing notification toggle in SharedPreferences.
 const String kPesanBaruNotifPrefKey = 'pesanBaruNotif';
 
+/// Prefix for storing local profile avatar file path per account in SharedPreferences.
+const String kProfileAvatarPathPrefPrefix = 'profileAvatarPath_';
+
 /// State controller for the Profile screen, backed by [AccountRepository] and [SharedPreferences].
 class ProfileNotifier extends ChangeNotifier {
   ProfileNotifier({
     required AccountRepository repository,
     SharedPreferences? preferences,
+    Future<Directory> Function()? documentsDirectoryProvider,
   })  : _repository = repository,
-        _preferences = preferences {
+        _preferences = preferences,
+        _documentsDirectoryProvider =
+            documentsDirectoryProvider ?? getApplicationDocumentsDirectory {
     _repository.addListener(_onAccountChanged);
     if (_preferences != null) {
       _pesanBaruNotif = _preferences!.getBool(kPesanBaruNotifPrefKey) ?? true;
+      _restoreAvatarFromPrefs(_preferences!);
     } else {
       loadPreferences();
     }
@@ -25,6 +38,7 @@ class ProfileNotifier extends ChangeNotifier {
 
   final AccountRepository _repository;
   SharedPreferences? _preferences;
+  final Future<Directory> Function() _documentsDirectoryProvider;
   bool _disposed = false;
 
   void _onAccountChanged() {
@@ -54,6 +68,22 @@ class ProfileNotifier extends ChangeNotifier {
     if (_pesanBaruNotif != stored) {
       _pesanBaruNotif = stored;
       notifyListeners();
+    }
+    await _restoreAvatarFromPrefs(prefs);
+  }
+
+  String get _avatarPrefKey =>
+      '$kProfileAvatarPathPrefPrefix${account.id.isNotEmpty ? account.id : 'default'}';
+
+  Future<void> _restoreAvatarFromPrefs(SharedPreferences prefs) async {
+    final storedPath = prefs.getString(_avatarPrefKey);
+    if (storedPath == null || storedPath.isEmpty) return;
+    if (!kIsWeb && !File(storedPath).existsSync()) {
+      await prefs.remove(_avatarPrefKey);
+      return;
+    }
+    if (account.avatarPath != storedPath) {
+      await _repository.updateAvatar(avatarPath: storedPath);
     }
   }
 
@@ -138,8 +168,110 @@ class ProfileNotifier extends ChangeNotifier {
   String? _toastMessage;
   String? get toastMessage => _toastMessage;
 
+  bool _toastIsError = false;
+  bool get toastIsError => _toastIsError;
+
   void clearToast() {
     _toastMessage = null;
+    _toastIsError = false;
+  }
+
+  // ── Profile Avatar ─────────────────────────────────────────────────────────
+  Future<bool> pickAndSaveAvatar({
+    required ImageSource source,
+    ImagePickerService? pickerService,
+    BuildContext? context,
+  }) async {
+    if (_isSaving) return false;
+    _isSaving = true;
+    notifyListeners();
+
+    try {
+      final service = pickerService ?? DefaultImagePickerService();
+      final picked = await service.pickProfileImage(
+        source: source,
+        context: context,
+      );
+      if (picked == null) {
+        return false;
+      }
+
+      String? savedPath = picked.path;
+      if (!kIsWeb) {
+        final docsDir = await _documentsDirectoryProvider();
+        final safeId = account.id.isNotEmpty ? account.id : 'user';
+        final targetFile = File(
+          '${docsDir.path}/avatar_${safeId}_${DateTime.now().millisecondsSinceEpoch}.jpg',
+        );
+        targetFile.writeAsBytesSync(picked.bytes, flush: true);
+
+        final oldPath = account.avatarPath;
+        if (oldPath != null && oldPath.isNotEmpty && oldPath != targetFile.path) {
+          try {
+            final oldFile = File(oldPath);
+            if (oldFile.existsSync()) {
+              oldFile.deleteSync();
+            }
+          } catch (_) {}
+        }
+        savedPath = targetFile.path;
+      }
+
+      if (savedPath != null && savedPath.isNotEmpty) {
+        final prefs = _preferences ?? await SharedPreferences.getInstance();
+        if (!_disposed) {
+          _preferences = prefs;
+          await prefs.setString(_avatarPrefKey, savedPath);
+        }
+      }
+
+      await _repository.updateAvatar(avatarPath: savedPath);
+      _toastMessage = 'Foto profil diperbarui';
+      _toastIsError = false;
+      return true;
+    } catch (e) {
+      debugPrint('ProfileNotifier.pickAndSaveAvatar error: $e');
+      _toastMessage = 'Izin akses ditolak atau gagal memilih foto';
+      _toastIsError = true;
+      return false;
+    } finally {
+      _isSaving = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  Future<void> removeAvatar() async {
+    if (_isSaving) return;
+    _isSaving = true;
+    notifyListeners();
+
+    try {
+      final oldPath = account.avatarPath;
+      if (!kIsWeb && oldPath != null && oldPath.isNotEmpty) {
+        try {
+          final file = File(oldPath);
+          if (file.existsSync()) {
+            await file.delete();
+          }
+        } catch (_) {}
+      }
+
+      final prefs = _preferences ?? await SharedPreferences.getInstance();
+      if (!_disposed) {
+        _preferences = prefs;
+        await prefs.remove(_avatarPrefKey);
+      }
+
+      await _repository.updateAvatar(
+        clearAvatarPath: true,
+        clearAvatarUrl: true,
+      );
+      _toastMessage = 'Foto profil dihapus';
+      _toastIsError = false;
+    } finally {
+      _isSaving = false;
+      if (!_disposed) notifyListeners();
+    }
   }
 
   // ── Edit profil ────────────────────────────────────────────────────────────

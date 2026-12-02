@@ -14,6 +14,8 @@ class LinkCard extends StatelessWidget {
   final int? messageCount;
   final int? newMessageCount;
   final VoidCallback onToggleActive;
+  final VoidCallback? onEditDesign;
+  final VoidCallback? onEditLink;
   final Future<void> Function() onSoftDelete;
 
   const LinkCard({
@@ -22,6 +24,8 @@ class LinkCard extends StatelessWidget {
     this.messageCount,
     this.newMessageCount,
     required this.onToggleActive,
+    this.onEditDesign,
+    this.onEditLink,
     required this.onSoftDelete,
   });
 
@@ -357,6 +361,8 @@ class LinkCard extends StatelessWidget {
                   onTap: () => LinkMenuSheet.show(
                     context: context,
                     ngl: ngl,
+                    onEditDesign: onEditDesign,
+                    onEditLink: onEditLink,
                     onSoftDelete: onSoftDelete,
                   ),
                   child: Container(

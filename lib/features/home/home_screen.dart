@@ -8,6 +8,7 @@ import 'package:mobile/features/ngl_create/repository/ngl_repository.dart';
 import 'package:mobile/features/ngl_create/screens/buat_ngl_screen.dart';
 import 'package:mobile/features/ngl_create/services/image_picker_service.dart';
 import 'package:mobile/features/ngl_create/state/ngl_create_controller.dart';
+import 'package:mobile/features/profile/widgets/user_avatar.dart';
 import 'package:mobile/features/shell/widgets/app_bottom_nav.dart';
 import 'package:mobile/features/splash/widgets/fish_painter.dart';
 
@@ -17,6 +18,8 @@ import 'package:mobile/features/splash/widgets/fish_painter.dart';
 /// "Link kamu" (2 newest NGLs), and "Aktivitas terbaru" always reflect the shared source of truth.
 class HomeScreen extends StatelessWidget {
   final String username;
+  final String? avatarPath;
+  final String? avatarUrl;
   final NglRepository? repository;
   final MessageRepository? messageRepository;
   final VoidCallback? onCreateNgl;
@@ -28,6 +31,8 @@ class HomeScreen extends StatelessWidget {
   const HomeScreen({
     super.key,
     required this.username,
+    this.avatarPath,
+    this.avatarUrl,
     this.repository,
     this.messageRepository,
     this.onCreateNgl,
@@ -182,6 +187,8 @@ class HomeScreen extends StatelessWidget {
                                 const Flexible(child: _LogoCompact()),
                                 _AvatarButton(
                                   username: username,
+                                  avatarPath: avatarPath,
+                                  avatarUrl: avatarUrl,
                                   onTap: onOpenProfileTab,
                                 ),
                               ],
@@ -439,14 +446,35 @@ class _BubbleTail extends CustomPainter {
 
 class _AvatarButton extends StatelessWidget {
   final String username;
+  final String? avatarPath;
+  final String? avatarUrl;
   final VoidCallback? onTap;
 
-  const _AvatarButton({required this.username, this.onTap});
+  const _AvatarButton({
+    required this.username,
+    this.avatarPath,
+    this.avatarUrl,
+    this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
     final String letter =
         username.isNotEmpty ? username[0].toUpperCase() : '?';
+
+    final Widget fallbackLetter = Center(
+      child: Text(
+        letter,
+        style: TextStyle(
+          fontFamily: SplashTypography.fontFredoka,
+          fontFamilyFallback: SplashTypography.fontFallbackSans,
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          color: SplashColors.ink,
+          height: 1.0,
+        ),
+      ),
+    );
 
     return GestureDetector(
       onTap: onTap ??
@@ -487,18 +515,11 @@ class _AvatarButton extends StatelessWidget {
             ),
           ],
         ),
-        child: Center(
-          child: Text(
-            letter,
-            style: TextStyle(
-              fontFamily: SplashTypography.fontFredoka,
-              fontFamilyFallback: SplashTypography.fontFallbackSans,
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              color: SplashColors.ink,
-              height: 1.0,
-            ),
-          ),
+        child: UserAvatar(
+          size: 35,
+          avatarPath: avatarPath,
+          avatarUrl: avatarUrl,
+          fallback: fallbackLetter,
         ),
       ),
     );

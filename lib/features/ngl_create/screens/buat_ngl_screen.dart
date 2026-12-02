@@ -65,11 +65,138 @@ class _BuatNglScreenState extends State<BuatNglScreen> {
     );
   }
 
+  Future<void> _onSimpanEditLink() async {
+    final ctrl = widget.controller;
+    if (!ctrl.isCanSaveLink) return;
+
+    if (ctrl.isSlugChanged) {
+      final confirmed = await _confirmSlugChange();
+      if (confirmed != true || !mounted) return;
+    }
+
+    await ctrl.repository.updateNgl(ctrl.buildUpdatedLinkItem());
+    ctrl.markSaved();
+    if (!mounted) return;
+    Navigator.of(context).pop(true);
+  }
+
+  Future<bool?> _confirmSlugChange() {
+    return showDialog<bool>(
+      context: context,
+      barrierDismissible: true,
+      barrierColor: Colors.black.withValues(alpha: 0.55),
+      builder: (dialogContext) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
+          decoration: BoxDecoration(
+            color: SplashColors.white,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: SplashColors.magenta, width: 2.5),
+            boxShadow: const [
+              BoxShadow(
+                color: SplashColors.cardShadow,
+                offset: Offset(0, 8),
+                blurRadius: 0,
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Ubah link NGL?',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: SplashTypography.fontFredoka,
+                  fontFamilyFallback: SplashTypography.fontFallbackSans,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: SplashColors.ink,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Link lama tidak akan bisa dipakai lagi. Yang sudah membagikan link lama harus diberi link baru.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: SplashTypography.fontInter,
+                  fontFamilyFallback: SplashTypography.fontFallbackSans,
+                  fontSize: 13,
+                  color: SplashColors.ink.withValues(alpha: 0.75),
+                ),
+              ),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 44,
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.of(dialogContext).pop(false),
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: SplashColors.white,
+                          foregroundColor: SplashColors.ink,
+                          side: const BorderSide(
+                            color: SplashColors.borderSoft,
+                            width: 1.8,
+                          ),
+                          shape: const StadiumBorder(),
+                        ),
+                        child: Text(
+                          'Batal',
+                          style: TextStyle(
+                            fontFamily: SplashTypography.fontFredoka,
+                            fontFamilyFallback:
+                                SplashTypography.fontFallbackSans,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: SizedBox(
+                      height: 44,
+                      child: ElevatedButton(
+                        onPressed: () => Navigator.of(dialogContext).pop(true),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: SplashColors.purple,
+                          foregroundColor: SplashColors.white,
+                          elevation: 0,
+                          shape: const StadiumBorder(),
+                        ),
+                        child: Text(
+                          'Ubah link',
+                          style: TextStyle(
+                            fontFamily: SplashTypography.fontFredoka,
+                            fontFamilyFallback:
+                                SplashTypography.fontFallbackSans,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final double screenWidth = size.width;
     final double compositionWidth = screenWidth > 430.0 ? 430.0 : screenWidth;
+    final bool isEditLink = widget.controller.mode == NglFormMode.editLink;
 
     return Scaffold(
       backgroundColor: const Color(0xFF0E4659),
@@ -114,7 +241,7 @@ class _BuatNglScreenState extends State<BuatNglScreen> {
                       // Header
                       NglBackHeader(
                         title: 'BUAT',
-                        pill: 'NGL BARU',
+                        pill: isEditLink ? 'EDIT LINK' : 'NGL BARU',
                         onBack: () => Navigator.of(context).maybePop(),
                       ),
 
@@ -224,55 +351,60 @@ class _BuatNglScreenState extends State<BuatNglScreen> {
                                       },
                                     ),
 
-                                    const SizedBox(height: 16),
+                                    if (!isEditLink) ...[
+                                      const SizedBox(height: 16),
 
-                                    // 3. Template saya section
-                                    TemplateGrid(controller: widget.controller),
+                                      // 3. Template saya section
+                                      TemplateGrid(controller: widget.controller),
 
-                                    const SizedBox(height: 14),
+                                      const SizedBox(height: 14),
 
-                                    // 4. Strip kuning info
-                                    Container(
-                                      width: double.infinity,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 10,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFFFEF08A),
-                                        borderRadius: BorderRadius.circular(12),
-                                        border: Border.all(
-                                          color: const Color(0xFFFACC15),
-                                          width: 1.5,
+                                      // 4. Strip kuning info
+                                      Container(
+                                        width: double.infinity,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 10,
                                         ),
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          const Text(
-                                            '✦',
-                                            style: TextStyle(
-                                              fontSize: 16,
-                                              color: Color(0xFF854D0E),
-                                            ),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFFEF08A),
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                          border: Border.all(
+                                            color: const Color(0xFFFACC15),
+                                            width: 1.5,
                                           ),
-                                          const SizedBox(width: 8),
-                                          Expanded(
-                                            child: Text(
-                                              'Satu NGL untuk semua: menfess + songfess.',
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            const Text(
+                                              '✦',
                                               style: TextStyle(
-                                                fontFamily:
-                                                    SplashTypography.fontSpaceMono,
-                                                fontFamilyFallback:
-                                                    SplashTypography.fontFallbackMono,
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w700,
-                                                color: const Color(0xFF713F12),
+                                                fontSize: 16,
+                                                color: Color(0xFF854D0E),
                                               ),
                                             ),
-                                          ),
-                                        ],
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: Text(
+                                                'Satu NGL untuk semua: menfess + songfess.',
+                                                style: TextStyle(
+                                                  fontFamily: SplashTypography
+                                                      .fontSpaceMono,
+                                                  fontFamilyFallback:
+                                                      SplashTypography
+                                                          .fontFallbackMono,
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w700,
+                                                  color:
+                                                      const Color(0xFF713F12),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
                                       ),
-                                    ),
+                                    ],
                                   ],
                                 ),
                               ),
@@ -283,10 +415,16 @@ class _BuatNglScreenState extends State<BuatNglScreen> {
                               ListenableBuilder(
                                 listenable: widget.controller,
                                 builder: (context, _) {
-                                  final canProceed = widget.controller.isCanProceed;
+                                  final canProceed = isEditLink
+                                      ? widget.controller.isCanSaveLink
+                                      : widget.controller.isCanProceed;
 
                                   return GestureDetector(
-                                    onTap: canProceed ? _onLanjut : null,
+                                    onTap: canProceed
+                                        ? (isEditLink
+                                            ? _onSimpanEditLink
+                                            : _onLanjut)
+                                        : null,
                                     child: AnimatedContainer(
                                       duration: const Duration(milliseconds: 150),
                                       height: 52,
@@ -325,7 +463,7 @@ class _BuatNglScreenState extends State<BuatNglScreen> {
                                       ),
                                       child: Center(
                                         child: Text(
-                                          'Lanjut',
+                                          isEditLink ? 'Simpan' : 'Lanjut',
                                           style: TextStyle(
                                             fontFamily:
                                                 SplashTypography.fontFredoka,

@@ -20,25 +20,39 @@ class AccountData {
   final String username;
   final String email;
   final String passwordHash;
+  final String? avatarPath;
+  final String? avatarUrl;
 
   const AccountData({
     required this.id,
     required this.username,
     required this.email,
     required this.passwordHash,
+    this.avatarPath,
+    this.avatarUrl,
   });
+
+  bool get hasAvatar =>
+      (avatarPath != null && avatarPath!.isNotEmpty) ||
+      (avatarUrl != null && avatarUrl!.isNotEmpty);
 
   AccountData copyWith({
     String? id,
     String? username,
     String? email,
     String? passwordHash,
+    String? avatarPath,
+    String? avatarUrl,
+    bool clearAvatarPath = false,
+    bool clearAvatarUrl = false,
   }) {
     return AccountData(
       id: id ?? this.id,
       username: username ?? this.username,
       email: email ?? this.email,
       passwordHash: passwordHash ?? this.passwordHash,
+      avatarPath: clearAvatarPath ? null : (avatarPath ?? this.avatarPath),
+      avatarUrl: clearAvatarUrl ? null : (avatarUrl ?? this.avatarUrl),
     );
   }
 }
@@ -67,6 +81,14 @@ abstract class AccountRepository extends ChangeNotifier {
   Future<void> updateProfile({
     required String username,
     required String email,
+  });
+
+  /// Updates or clears the active account's local/remote avatar references.
+  Future<void> updateAvatar({
+    String? avatarPath,
+    String? avatarUrl,
+    bool clearAvatarPath = false,
+    bool clearAvatarUrl = false,
   });
 
   /// Verifies that [plainPassword] matches the active account's stored hash.
@@ -271,6 +293,25 @@ class MockAccountRepository extends AccountRepository {
     _accounts[idx] = _accounts[idx].copyWith(
       username: trimmedUsername,
       email: trimmedEmail,
+    );
+    notifyListeners();
+  }
+
+  @override
+  Future<void> updateAvatar({
+    String? avatarPath,
+    String? avatarUrl,
+    bool clearAvatarPath = false,
+    bool clearAvatarUrl = false,
+  }) async {
+    final idx = _accounts.indexWhere((a) => a.id == _activeAccountId);
+    if (idx == -1) return;
+
+    _accounts[idx] = _accounts[idx].copyWith(
+      avatarPath: avatarPath,
+      avatarUrl: avatarUrl,
+      clearAvatarPath: clearAvatarPath,
+      clearAvatarUrl: clearAvatarUrl,
     );
     notifyListeners();
   }

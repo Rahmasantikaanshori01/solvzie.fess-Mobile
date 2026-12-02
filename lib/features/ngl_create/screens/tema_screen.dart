@@ -49,8 +49,141 @@ class _TemaScreenState extends State<TemaScreen> {
     }
   }
 
+  Future<void> _handleBack() async {
+    final ctrl = widget.controller;
+    if (ctrl.mode == NglFormMode.editDesign && ctrl.hasDesignChanges) {
+      final discard = await _confirmDiscardChanges();
+      if (discard == true && mounted) {
+        Navigator.of(context).pop();
+      }
+      return;
+    }
+    if (mounted) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  Future<bool?> _confirmDiscardChanges() {
+    return showDialog<bool>(
+      context: context,
+      barrierDismissible: true,
+      barrierColor: Colors.black.withValues(alpha: 0.55),
+      builder: (dialogContext) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
+          decoration: BoxDecoration(
+            color: SplashColors.white,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: SplashColors.magenta, width: 2.5),
+            boxShadow: const [
+              BoxShadow(
+                color: SplashColors.cardShadow,
+                offset: Offset(0, 8),
+                blurRadius: 0,
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Buang perubahan?',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: SplashTypography.fontFredoka,
+                  fontFamilyFallback: SplashTypography.fontFallbackSans,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: SplashColors.ink,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Perubahan desain yang belum disimpan akan hilang.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: SplashTypography.fontInter,
+                  fontFamilyFallback: SplashTypography.fontFallbackSans,
+                  fontSize: 13,
+                  color: SplashColors.ink.withValues(alpha: 0.7),
+                ),
+              ),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 44,
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.of(dialogContext).pop(false),
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: SplashColors.white,
+                          foregroundColor: SplashColors.ink,
+                          side: const BorderSide(
+                            color: SplashColors.borderSoft,
+                            width: 1.8,
+                          ),
+                          shape: const StadiumBorder(),
+                        ),
+                        child: Text(
+                          'Batal',
+                          style: TextStyle(
+                            fontFamily: SplashTypography.fontFredoka,
+                            fontFamilyFallback:
+                                SplashTypography.fontFallbackSans,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: SizedBox(
+                      height: 44,
+                      child: ElevatedButton(
+                        onPressed: () => Navigator.of(dialogContext).pop(true),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: SplashColors.danger,
+                          foregroundColor: SplashColors.white,
+                          elevation: 0,
+                          shape: const StadiumBorder(),
+                        ),
+                        child: Text(
+                          'Buang',
+                          style: TextStyle(
+                            fontFamily: SplashTypography.fontFredoka,
+                            fontFamilyFallback:
+                                SplashTypography.fontFallbackSans,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _handleSimpan() async {
     final ctrl = widget.controller;
+
+    if (ctrl.mode == NglFormMode.editDesign) {
+      await ctrl.repository.updateNgl(ctrl.buildUpdatedDesignItem());
+      ctrl.markSaved();
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+      return;
+    }
 
     if (ctrl.draftBackgroundType == BackgroundType.photo) {
       // Tampilkan bottom sheet konfirmasi (Layar 3)
@@ -79,8 +212,16 @@ class _TemaScreenState extends State<TemaScreen> {
     final size = MediaQuery.sizeOf(context);
     final double screenWidth = size.width;
     final double compositionWidth = screenWidth > 430.0 ? 430.0 : screenWidth;
+    final bool isEditDesign = widget.controller.mode == NglFormMode.editDesign;
 
-    return Scaffold(
+    return PopScope(
+      canPop: !isEditDesign,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && isEditDesign) {
+          _handleBack();
+        }
+      },
+      child: Scaffold(
       backgroundColor: const Color(0xFF0E4659),
       body: Center(
         child: SizedBox(
@@ -124,7 +265,7 @@ class _TemaScreenState extends State<TemaScreen> {
                       NglBackHeader(
                         title: 'TEMA',
                         pill: 'ATUR POSISI!',
-                        onBack: () => Navigator.of(context).pop(),
+                        onBack: _handleBack,
                       ),
 
                       // Scrollable content
@@ -328,19 +469,27 @@ class _TemaScreenState extends State<TemaScreen> {
                                                 ),
                                               ],
                                             ),
-                                            child: Center(
-                                              child: Text(
-                                                'Simpan',
-                                                style: TextStyle(
-                                                  fontFamily:
-                                                      SplashTypography
-                                                          .fontFredoka,
-                                                  fontFamilyFallback:
-                                                      SplashTypography
-                                                          .fontFallbackSans,
-                                                  fontSize: 15,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: Colors.white,
+                                            child: FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              child: Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 10),
+                                                child: Text(
+                                                  isEditDesign
+                                                      ? 'Simpan perubahan'
+                                                      : 'Simpan',
+                                                  style: TextStyle(
+                                                    fontFamily:
+                                                        SplashTypography
+                                                            .fontFredoka,
+                                                    fontFamilyFallback:
+                                                        SplashTypography
+                                                            .fontFallbackSans,
+                                                    fontSize: 15,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: Colors.white,
+                                                  ),
                                                 ),
                                               ),
                                             ),
@@ -362,6 +511,7 @@ class _TemaScreenState extends State<TemaScreen> {
             ),
           ),
         ),
+      ),
       ),
     );
   }

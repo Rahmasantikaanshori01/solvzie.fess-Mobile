@@ -1,17 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:mobile/core/constants/colors.dart';
 import 'package:mobile/core/constants/typography.dart';
+import 'package:mobile/features/profile/widgets/user_avatar.dart';
 
-/// Hero card showing circular 56px mint-to-blue avatar with dark initial letter,
-/// green online dot, "@username", "Akun bersama", and email.
+/// Hero card showing circular 56px avatar (photo or mint-to-blue gradient with
+/// initial letter), camera badge, green online dot, "@username", "Akun bersama",
+/// and email.
 class ProfileCard extends StatelessWidget {
   final String username;
   final String email;
+  final String? avatarPath;
+  final String? avatarUrl;
+  final VoidCallback? onAvatarTap;
 
   const ProfileCard({
     super.key,
     required this.username,
     required this.email,
+    this.avatarPath,
+    this.avatarUrl,
+    this.onAvatarTap,
   });
 
   @override
@@ -34,7 +42,12 @@ class ProfileCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          _ProfileAvatar(username: displayUsername),
+          _ProfileAvatar(
+            username: displayUsername,
+            avatarPath: avatarPath,
+            avatarUrl: avatarUrl,
+            onTap: onAvatarTap,
+          ),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
@@ -87,55 +100,102 @@ class ProfileCard extends StatelessWidget {
 
 class _ProfileAvatar extends StatelessWidget {
   final String username;
+  final String? avatarPath;
+  final String? avatarUrl;
+  final VoidCallback? onTap;
 
-  const _ProfileAvatar({required this.username});
+  const _ProfileAvatar({
+    required this.username,
+    this.avatarPath,
+    this.avatarUrl,
+    this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
     final String initial =
         username.isNotEmpty ? username[0].toUpperCase() : '?';
 
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Container(
-          width: 56,
-          height: 56,
-          decoration: const BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: LinearGradient(
-              colors: [SplashColors.mint, SplashColors.blue],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            initial,
-            style: const TextStyle(
-              fontFamily: SplashTypography.fontFredoka,
-              fontFamilyFallback: SplashTypography.fontFallbackSans,
-              fontSize: 24,
-              fontWeight: FontWeight.w700,
-              color: SplashColors.ink,
-              height: 1.0,
-            ),
-          ),
+    final Widget fallbackAvatar = Container(
+      width: 56,
+      height: 56,
+      decoration: const BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          colors: [SplashColors.mint, SplashColors.blue],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
         ),
-        Positioned(
-          bottom: 0,
-          right: 0,
-          child: Container(
-            width: 14,
-            height: 14,
-            decoration: BoxDecoration(
-              color: SplashColors.successBright,
-              shape: BoxShape.circle,
-              border: Border.all(color: SplashColors.white, width: 2),
-            ),
-          ),
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        initial,
+        style: const TextStyle(
+          fontFamily: SplashTypography.fontFredoka,
+          fontFamilyFallback: SplashTypography.fontFallbackSans,
+          fontSize: 24,
+          fontWeight: FontWeight.w700,
+          color: SplashColors.ink,
+          height: 1.0,
         ),
-      ],
+      ),
+    );
+
+    return Semantics(
+      button: onTap != null,
+      label: 'Ubah foto profil',
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            SizedBox(
+              width: 56,
+              height: 56,
+              child: UserAvatar(
+                size: 56,
+                avatarPath: avatarPath,
+                avatarUrl: avatarUrl,
+                fallback: fallbackAvatar,
+              ),
+            ),
+            // Green online dot shifted slightly left so it doesn't collide with camera badge
+            Positioned(
+              bottom: -1,
+              right: 17,
+              child: Container(
+                width: 14,
+                height: 14,
+                decoration: BoxDecoration(
+                  color: SplashColors.successBright,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: SplashColors.white, width: 2),
+                ),
+              ),
+            ),
+            // Purple camera badge in bottom-right corner
+            Positioned(
+              bottom: -2,
+              right: -2,
+              child: Container(
+                width: 20,
+                height: 20,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF7C5CFC),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: SplashColors.white, width: 2),
+                ),
+                child: const Icon(
+                  Icons.camera_alt_rounded,
+                  color: SplashColors.white,
+                  size: 11,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

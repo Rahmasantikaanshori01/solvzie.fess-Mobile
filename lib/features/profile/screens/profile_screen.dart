@@ -1,9 +1,14 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:mobile/core/constants/colors.dart';
 import 'package:mobile/core/constants/typography.dart';
+import 'package:mobile/features/ngl_create/services/image_picker_service.dart';
 import 'package:mobile/features/profile/repository/account_repository.dart';
 import 'package:mobile/features/profile/state/profile_notifier.dart';
 import 'package:mobile/features/profile/widgets/logout_dialog.dart';
+import 'package:mobile/features/profile/widgets/profile_avatar_sheet.dart';
 import 'package:mobile/features/profile/widgets/profile_card.dart';
 import 'package:mobile/features/profile/widgets/profile_header.dart';
 import 'package:mobile/features/profile/widgets/profile_toast.dart';
@@ -17,6 +22,8 @@ class ProfileScreen extends StatefulWidget {
   final String username;
   final AccountRepository? accountRepository;
   final SharedPreferences? preferences;
+  final ImagePickerService? imagePickerService;
+  final Future<Directory> Function()? documentsDirectoryProvider;
   final VoidCallback? onLogout;
 
   const ProfileScreen({
@@ -24,6 +31,8 @@ class ProfileScreen extends StatefulWidget {
     required this.username,
     this.accountRepository,
     this.preferences,
+    this.imagePickerService,
+    this.documentsDirectoryProvider,
     this.onLogout,
   });
 
@@ -46,6 +55,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _notifier = ProfileNotifier(
       repository: _repository,
       preferences: widget.preferences,
+      documentsDirectoryProvider: widget.documentsDirectoryProvider,
     );
   }
 
@@ -64,13 +74,42 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  Future<void> _handleAvatarTap() async {
+    final action = await ProfileAvatarSheet.show(
+      context: context,
+      hasPhoto: _notifier.account.hasAvatar,
+    );
+    if (!mounted || action == null) return;
+
+    switch (action) {
+      case ProfileAvatarAction.gallery:
+        await _notifier.pickAndSaveAvatar(
+          source: ImageSource.gallery,
+          pickerService: widget.imagePickerService,
+          context: context,
+        );
+        break;
+      case ProfileAvatarAction.camera:
+        await _notifier.pickAndSaveAvatar(
+          source: ImageSource.camera,
+          pickerService: widget.imagePickerService,
+          context: context,
+        );
+        break;
+      case ProfileAvatarAction.remove:
+        await _notifier.removeAvatar();
+        break;
+    }
+  }
+
   void _consumePendingToast() {
     final msg = _notifier.toastMessage;
     if (msg == null) return;
+    final isError = _notifier.toastIsError;
     _notifier.clearToast();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      showProfileToast(context, msg);
+      showProfileToast(context, msg, isError: isError);
     });
   }
 
@@ -139,6 +178,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             ProfileCard(
                               username: displayUsername,
                               email: account.email,
+                              avatarPath: account.avatarPath,
+                              avatarUrl: account.avatarUrl,
+                              onAvatarTap: _handleAvatarTap,
                             ),
                             const SizedBox(height: 14),
                             const SharedAccountNote(),

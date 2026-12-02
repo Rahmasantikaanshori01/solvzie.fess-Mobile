@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path name="shared_stories" path="." />
+    <files-path name="shared_story_files" path="." />
+    <external-cache-path name="external_shared_stories" path="." />
+</paths>

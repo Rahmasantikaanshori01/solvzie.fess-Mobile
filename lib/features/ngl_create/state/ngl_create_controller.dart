@@ -12,16 +12,30 @@ enum LinkStatus {
   invalid,
 }
 
+enum NglFormMode {
+  create,
+  editDesign,
+  editLink,
+}
+
 class NglCreateController extends ChangeNotifier {
   final NglRepository repository;
   final ImagePickerService imagePickerService;
   final String username;
+  final NglFormMode mode;
+  final NglItem? editingNgl;
 
   NglCreateController({
     required this.repository,
     required this.imagePickerService,
     required this.username,
-  });
+    this.mode = NglFormMode.create,
+    this.editingNgl,
+  }) {
+    if (editingNgl != null) {
+      _loadFromEditingNgl(editingNgl!);
+    }
+  }
 
   String _name = '';
   String _slug = '';
@@ -52,6 +66,31 @@ class NglCreateController extends ChangeNotifier {
   BubblePosition get bubblePosition => _bubblePosition;
   bool get isSaved => _isSaved;
 
+  void _loadFromEditingNgl(NglItem ngl) {
+    _name = ngl.name;
+    _slug = ngl.slug;
+    _manuallyEditedSlug = true;
+    _linkStatus = LinkStatus.available;
+    _photos.clear();
+    _gradientKey = ngl.gradientKey;
+    _bubblePosition = ngl.bubblePosition;
+    if (ngl.backgroundType == BackgroundType.photo && ngl.photoBytes != null) {
+      _photos.add(
+        PickedTemplateImage(
+          id: ngl.id,
+          bytes: ngl.photoBytes!,
+          path: ngl.photoPath,
+          name: ngl.name,
+        ),
+      );
+      _draftBackgroundType = BackgroundType.photo;
+      _draftPhotoIndex = 0;
+    } else {
+      _draftBackgroundType = BackgroundType.gradient;
+      _draftPhotoIndex = null;
+    }
+  }
+
   void markSaved() {
     _isSaved = true;
   }
@@ -61,6 +100,29 @@ class NglCreateController extends ChangeNotifier {
       _linkStatus == LinkStatus.available &&
       (_draftBackgroundType == BackgroundType.gradient ||
           (_draftPhotoIndex != null && _draftPhotoIndex! < _photos.length));
+
+  bool get isCanSaveLink =>
+      _name.trim().isNotEmpty && _linkStatus == LinkStatus.available;
+
+  bool get isSlugChanged {
+    if (editingNgl == null) return false;
+    return _slug.trim().toLowerCase() != editingNgl!.slug.trim().toLowerCase();
+  }
+
+  bool get hasDesignChanges {
+    final original = editingNgl;
+    if (original == null) return false;
+    if (_draftBackgroundType != original.backgroundType) return true;
+    if (_gradientKey != original.gradientKey) return true;
+    if (_bubblePosition != original.bubblePosition) return true;
+    if (_draftBackgroundType == BackgroundType.photo) {
+      final currentBytes = draftPhoto?.bytes;
+      if (!identical(currentBytes, original.photoBytes)) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   PickedTemplateImage? get draftPhoto {
     if (_draftBackgroundType == BackgroundType.photo &&
@@ -103,10 +165,15 @@ class NglCreateController extends ChangeNotifier {
     }
 
     _linkStatus = LinkStatus.checking;
+    final String? excludeId =
+        mode == NglFormMode.editLink ? editingNgl?.id : null;
     // Debounce 400 ms sesuai spesifikasi
     _debounceTimer = Timer(const Duration(milliseconds: 400), () async {
       try {
-        final available = await repository.isSlugAvailable(candidate);
+        final available = await repository.isSlugAvailable(
+          candidate,
+          excludeNglId: excludeId,
+        );
         _linkStatus = available ? LinkStatus.available : LinkStatus.taken;
       } catch (e) {
         _linkStatus = LinkStatus.invalid;
@@ -224,6 +291,37 @@ class NglCreateController extends ChangeNotifier {
       deleted: false,
       messageCount: 0,
       newMessageCount: 0,
+    );
+  }
+
+  NglItem buildUpdatedDesignItem() {
+    final original = editingNgl!;
+    final photo = draftPhoto;
+    return NglItem(
+      id: original.id,
+      name: original.name,
+      slug: original.slug,
+      link: original.link,
+      type: original.type,
+      backgroundType: _draftBackgroundType,
+      photoPath: _draftBackgroundType == BackgroundType.photo ? photo?.path : null,
+      photoBytes: _draftBackgroundType == BackgroundType.photo ? photo?.bytes : null,
+      gradientKey: _gradientKey,
+      bubblePosition: _bubblePosition,
+      active: original.active,
+      deleted: original.deleted,
+      messageCount: original.messageCount,
+      newMessageCount: original.newMessageCount,
+    );
+  }
+
+  NglItem buildUpdatedLinkItem() {
+    final original = editingNgl!;
+    final cleanSlug = _slug.trim().toLowerCase();
+    return original.copyWith(
+      name: _name.trim(),
+      slug: cleanSlug,
+      link: 'https://solvzie.fess/@$cleanSlug',
     );
   }
 
