@@ -2,4 +2,5 @@
 <resources>
     <!-- Solvzie.fess brand teal color (SplashColors.teal = #155E75) -->
     <color name="launch_background">#FF155E75</color>
+	<color name="ic_launcher_background">#7EE5DD</color>
 </resources>
