@@ -23,6 +23,7 @@ class NglItem {
   final String type;
   final BackgroundType backgroundType;
   final String? photoPath;
+  final String? photoUrl;
   final Uint8List? photoBytes;
   final GradientPreset gradientKey;
   final BubblePosition bubblePosition;
@@ -39,6 +40,7 @@ class NglItem {
     this.type = 'Menfess',
     this.backgroundType = BackgroundType.gradient,
     this.photoPath,
+    this.photoUrl,
     this.photoBytes,
     this.gradientKey = GradientPreset.candySunset,
     this.bubblePosition = BubblePosition.tengah,
@@ -64,6 +66,7 @@ class NglItem {
     String? type,
     BackgroundType? backgroundType,
     String? photoPath,
+    String? photoUrl,
     Uint8List? photoBytes,
     GradientPreset? gradientKey,
     BubblePosition? bubblePosition,
@@ -80,6 +83,7 @@ class NglItem {
       type: type ?? this.type,
       backgroundType: backgroundType ?? this.backgroundType,
       photoPath: photoPath ?? this.photoPath,
+      photoUrl: photoUrl ?? this.photoUrl,
       photoBytes: photoBytes ?? this.photoBytes,
       gradientKey: gradientKey ?? this.gradientKey,
       bubblePosition: bubblePosition ?? this.bubblePosition,

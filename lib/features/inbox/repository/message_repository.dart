@@ -24,8 +24,17 @@ abstract class MessageRepository extends ChangeNotifier {
   Future<void> markRead(String id);
   Future<void> archive(String id);
   Future<void> unarchive(String id);
+  Future<void> markStoryPublished(String id, {bool archive = false}) async {
+    if (archive) {
+      await this.archive(id);
+    } else {
+      await markRead(id);
+    }
+  }
+
   Future<void> addMessage(MessageItem item);
   Future<void> refresh();
+  void clearSessionCache() {}
 }
 
 /// In-memory mock implementation of [MessageRepository] until Laravel API is wired.

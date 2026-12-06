@@ -51,7 +51,7 @@ class MainShell extends StatefulWidget {
   State<MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends State<MainShell> {
+class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   late int _currentIndex;
 
   NglRepository get _repository =>
@@ -80,16 +80,68 @@ class _MainShellState extends State<MainShell> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _currentIndex = widget.initialTab.clamp(0, 3);
     if (widget.accountRepository == null &&
         _accountRepository is MockAccountRepository) {
       (_accountRepository as MockAccountRepository)
           .initFromLogin(widget.username);
     }
-    _restorePersistedAvatar();
+    if (_accountRepository.isRemote) {
+      _syncAllData();
+    } else {
+      _restorePersistedAvatar();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _accountRepository.isRemote) {
+      _syncAllData();
+    }
+  }
+
+  Future<void> _syncAllData() async {
+    try {
+      await Future.wait([
+        _accountRepository.refreshProfile(),
+        _messageRepository.refresh(),
+        _repository.refresh(),
+      ]);
+    } catch (_) {}
+  }
+
+  Future<void> _syncTab(int index) async {
+    if (!_accountRepository.isRemote) return;
+    try {
+      switch (index) {
+        case 0:
+          await _syncAllData();
+          break;
+        case 1:
+          await Future.wait([
+            _repository.refresh(),
+            _messageRepository.refresh(),
+          ]);
+          break;
+        case 2:
+          await _messageRepository.refresh();
+          break;
+        case 3:
+          await _accountRepository.refreshProfile();
+          break;
+      }
+    } catch (_) {}
   }
 
   Future<void> _restorePersistedAvatar() async {
+    if (_accountRepository.isRemote) return;
     final prefs = widget.preferences ?? await SharedPreferences.getInstance();
     if (!mounted) return;
     final acc = _accountRepository.account;
@@ -110,6 +162,9 @@ class _MainShellState extends State<MainShell> {
     if (index < 0 || index > 3) return;
     if (_currentIndex != index) {
       setState(() => _currentIndex = index);
+      _syncTab(index);
+    } else if (_accountRepository.isRemote) {
+      _syncTab(index);
     }
   }
 
@@ -134,6 +189,10 @@ class _MainShellState extends State<MainShell> {
   }
 
   void _handleLogout() {
+    if (_accountRepository.isRemote) {
+      _repository.clearSessionCache();
+      _messageRepository.clearSessionCache();
+    }
     Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 300),

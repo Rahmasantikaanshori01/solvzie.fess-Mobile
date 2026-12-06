@@ -59,8 +59,7 @@ class AccountData {
 
 /// Abstract interface for account and session operations.
 ///
-/// Backed by [MockAccountRepository] in development and tests;
-/// will be replaced by an API-backed implementation later.
+/// Backed by [ApiAccountRepository] in production and [MockAccountRepository] in tests.
 abstract class AccountRepository extends ChangeNotifier {
   /// Returns the currently active account (or a blank fallback when signed out).
   AccountData get account;
@@ -70,6 +69,39 @@ abstract class AccountRepository extends ChangeNotifier {
 
   /// Whether a user session is currently active.
   bool get isSignedIn;
+
+  /// Whether this repository syncs against the remote Laravel API.
+  bool get isRemote => false;
+
+  /// Current notification preference stored for this account.
+  bool get notifyNewMessage => true;
+
+  /// Restores persisted auth session if available.
+  Future<bool> restoreSession() async => isSignedIn;
+
+  /// Refreshes latest account profile from backend.
+  Future<void> refreshProfile() async {}
+
+  /// Registers a new account.
+  Future<void> register({
+    required String username,
+    required String email,
+    required String password,
+    required String passwordConfirmation,
+  }) async {}
+
+  /// Authenticates asynchronously against backend or mock store.
+  Future<bool> signIn({
+    required String username,
+    required String password,
+    bool rememberMe = true,
+  }) async =>
+      signInSync(username: username, password: password);
+
+  /// Sends password reset request.
+  Future<String> requestPasswordReset({required String email}) async {
+    return 'Kalau email ini terdaftar, kami kirim link reset ke kotak masukmu.';
+  }
 
   /// Checks whether [username] is already used by another account.
   Future<bool> isUsernameTaken(String username);
@@ -82,6 +114,15 @@ abstract class AccountRepository extends ChangeNotifier {
     required String username,
     required String email,
   });
+
+  /// Uploads profile avatar bytes to backend storage when remote, or updates locally.
+  Future<void> uploadAvatarBytes(
+    Uint8List bytes, {
+    String fileName = 'avatar.jpg',
+    String? localPath,
+  }) async {
+    await updateAvatar(avatarPath: localPath);
+  }
 
   /// Updates or clears the active account's local/remote avatar references.
   Future<void> updateAvatar({
@@ -99,6 +140,9 @@ abstract class AccountRepository extends ChangeNotifier {
     required String oldPassword,
     required String newPassword,
   });
+
+  /// Updates notification preference on backend.
+  Future<void> updateNotificationSetting(bool enabled) async {}
 
   /// Authenticates synchronously for LoginScreen compatibility.
   /// Returns false when an existing account matches [username] and the password is wrong.

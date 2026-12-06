@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'core/network/api_client.dart';
 import 'features/auth/login_screen.dart';
+import 'features/inbox/repository/api_message_repository.dart';
+import 'features/ngl_create/repository/api_ngl_repository.dart';
+import 'features/profile/repository/api_account_repository.dart';
 import 'features/shell/main_shell.dart';
 import 'features/splash/splash_screen.dart';
 
@@ -16,68 +20,138 @@ void main() {
   runApp(const MyApp());
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends StatefulWidget {
   const MyApp({super.key});
+
+  @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> {
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+
+  late final ApiClient _apiClient;
+  late final ApiAccountRepository _accountRepository;
+  late final ApiMessageRepository _messageRepository;
+  late final ApiNglRepository _nglRepository;
+  late final Future<bool> _sessionFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _apiClient = ApiClient();
+    _accountRepository = ApiAccountRepository(client: _apiClient);
+    _messageRepository = ApiMessageRepository(client: _apiClient);
+    _nglRepository = ApiNglRepository(
+      client: _apiClient,
+      messageRepository: _messageRepository,
+    );
+
+    _apiClient.onSessionExpired = () {
+      _nglRepository.clearSessionCache();
+      _messageRepository.clearSessionCache();
+      _navigatorKey.currentState?.pushAndRemoveUntil(
+        _fadeRoute(builder: (_) => _buildLoginScreen()),
+        (route) => false,
+      );
+    };
+
+    _sessionFuture = _accountRepository.restoreSession();
+  }
+
+  @override
+  void dispose() {
+    _nglRepository.dispose();
+    _messageRepository.dispose();
+    _accountRepository.dispose();
+    super.dispose();
+  }
+
+  Widget _buildMainShell(String username) {
+    return MainShell(
+      username: username.isNotEmpty ? username : 'solvera',
+      repository: _nglRepository,
+      messageRepository: _messageRepository,
+      accountRepository: _accountRepository,
+    );
+  }
+
+  Widget _buildLoginScreen() {
+    return LoginScreen(
+      accountRepository: _accountRepository,
+      onLoginSuccess: (username) {
+        _navigatorKey.currentState?.pushReplacement(
+          PageRouteBuilder(
+            settings: const RouteSettings(name: MainShell.routeName),
+            transitionDuration: const Duration(milliseconds: 300),
+            pageBuilder: (context, animation, secondaryAnimation) =>
+                _buildMainShell(username),
+            transitionsBuilder:
+                (context, animation, secondaryAnimation, child) =>
+                    FadeTransition(opacity: animation, child: child),
+          ),
+        );
+      },
+    );
+  }
+
+  Route<void> _fadeRoute({required WidgetBuilder builder}) {
+    return PageRouteBuilder<void>(
+      transitionDuration: const Duration(milliseconds: 400),
+      pageBuilder: (context, animation, secondaryAnimation) => builder(context),
+      transitionsBuilder: (context, animation, secondaryAnimation, child) {
+        return FadeTransition(
+          opacity: animation,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.95, end: 1.0).animate(
+              CurvedAnimation(
+                parent: animation,
+                curve: Curves.easeOutCubic,
+              ),
+            ),
+            child: child,
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _handleSplashFinished() async {
+    final restored = await _sessionFuture;
+    final nav = _navigatorKey.currentState;
+    if (nav == null) return;
+
+    if (restored && _accountRepository.isSignedIn) {
+      nav.pushReplacement(
+        PageRouteBuilder(
+          settings: const RouteSettings(name: MainShell.routeName),
+          transitionDuration: const Duration(milliseconds: 350),
+          pageBuilder: (context, animation, secondaryAnimation) =>
+              _buildMainShell(_accountRepository.account.username),
+          transitionsBuilder:
+              (context, animation, secondaryAnimation, child) =>
+                  FadeTransition(opacity: animation, child: child),
+        ),
+      );
+      return;
+    }
+
+    nav.pushReplacement(_fadeRoute(builder: (_) => _buildLoginScreen()));
+  }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: _navigatorKey,
       title: 'Solvzie.fess',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF155E75)),
         useMaterial3: true,
       ),
-      home: Builder(
-        builder: (context) => SplashScreen(
-          onFinished: () {
-            Navigator.of(context).pushReplacement(
-              PageRouteBuilder(
-                transitionDuration: const Duration(milliseconds: 400),
-                pageBuilder: (context, animation, secondaryAnimation) =>
-                    LoginScreen(
-                  onLoginSuccess: (username) {
-                    Navigator.of(context).pushReplacement(
-                      PageRouteBuilder(
-                        settings:
-                            const RouteSettings(name: MainShell.routeName),
-                        transitionDuration: const Duration(milliseconds: 300),
-                        pageBuilder: (context, animation, secondaryAnimation) =>
-                            MainShell(
-                          username: username.isNotEmpty ? username : 'solvera',
-                        ),
-                        transitionsBuilder:
-                            (context, animation, secondaryAnimation, child) {
-                          return FadeTransition(
-                            opacity: animation,
-                            child: child,
-                          );
-                        },
-                      ),
-                    );
-                  },
-                ),
-                transitionsBuilder:
-                    (context, animation, secondaryAnimation, child) {
-                  return FadeTransition(
-                    opacity: animation,
-                    child: ScaleTransition(
-                      scale: Tween<double>(begin: 0.95, end: 1.0).animate(
-                        CurvedAnimation(
-                          parent: animation,
-                          curve: Curves.easeOutCubic,
-                        ),
-                      ),
-                      child: child,
-                    ),
-                  );
-                },
-              ),
-            );
-          },
-        ),
+      home: SplashScreen(
+        onFinished: _handleSplashFinished,
       ),
     );
   }
 }
-

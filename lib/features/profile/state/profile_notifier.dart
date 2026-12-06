@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:mobile/core/network/api_client.dart';
 import 'package:mobile/features/ngl_create/services/image_picker_service.dart';
 import 'package:mobile/features/profile/repository/account_repository.dart';
 import 'package:path_provider/path_provider.dart';
@@ -28,9 +29,12 @@ class ProfileNotifier extends ChangeNotifier {
         _documentsDirectoryProvider =
             documentsDirectoryProvider ?? getApplicationDocumentsDirectory {
     _repository.addListener(_onAccountChanged);
+    _pesanBaruNotif = _repository.notifyNewMessage;
     if (_preferences != null) {
-      _pesanBaruNotif = _preferences!.getBool(kPesanBaruNotifPrefKey) ?? true;
-      _restoreAvatarFromPrefs(_preferences!);
+      if (!_repository.isRemote) {
+        _pesanBaruNotif = _preferences!.getBool(kPesanBaruNotifPrefKey) ?? true;
+        _restoreAvatarFromPrefs(_preferences!);
+      }
     } else {
       loadPreferences();
     }
@@ -43,6 +47,9 @@ class ProfileNotifier extends ChangeNotifier {
 
   void _onAccountChanged() {
     if (!_disposed) {
+      if (_repository.isRemote) {
+        _pesanBaruNotif = _repository.notifyNewMessage;
+      }
       notifyListeners();
     }
   }
@@ -61,6 +68,17 @@ class ProfileNotifier extends ChangeNotifier {
   bool get pesanBaruNotif => _pesanBaruNotif;
 
   Future<void> loadPreferences() async {
+    if (_repository.isRemote) {
+      try {
+        await _repository.refreshProfile();
+      } catch (_) {}
+      if (!_disposed) {
+        _pesanBaruNotif = _repository.notifyNewMessage;
+        notifyListeners();
+      }
+      return;
+    }
+
     final prefs = _preferences ?? await SharedPreferences.getInstance();
     if (_disposed) return;
     _preferences = prefs;
@@ -91,6 +109,18 @@ class ProfileNotifier extends ChangeNotifier {
     _pesanBaruNotif = value;
     _toastMessage = value ? 'Notifikasi aktif' : 'Notifikasi dimatikan';
     notifyListeners();
+
+    if (_repository.isRemote) {
+      try {
+        await _repository.updateNotificationSetting(value);
+      } on ApiException catch (e) {
+        _toastMessage = e.message;
+        _toastIsError = true;
+        if (!_disposed) notifyListeners();
+      }
+      return;
+    }
+
     final prefs = _preferences ?? await SharedPreferences.getInstance();
     if (_disposed) return;
     _preferences = prefs;
@@ -225,10 +255,18 @@ class ProfileNotifier extends ChangeNotifier {
         }
       }
 
-      await _repository.updateAvatar(avatarPath: savedPath);
+      await _repository.uploadAvatarBytes(
+        picked.bytes,
+        fileName: picked.name,
+        localPath: savedPath,
+      );
       _toastMessage = 'Foto profil diperbarui';
       _toastIsError = false;
       return true;
+    } on ApiException catch (e) {
+      _toastMessage = e.message;
+      _toastIsError = true;
+      return false;
     } catch (e) {
       debugPrint('ProfileNotifier.pickAndSaveAvatar error: $e');
       _toastMessage = 'Izin akses ditolak atau gagal memilih foto';
@@ -329,6 +367,18 @@ class ProfileNotifier extends ChangeNotifier {
       _clearFieldErrors();
       _toastMessage = 'Profil diperbarui';
       return true;
+    } on ApiException catch (e) {
+      final uErr = e.firstFieldError('username');
+      final eErr = e.firstFieldError('email');
+      if (uErr != null || eErr != null) {
+        _usernameError = uErr;
+        _emailError = eErr;
+      } else if (e.message.toLowerCase().contains('email')) {
+        _emailError = e.message;
+      } else {
+        _usernameError = e.message;
+      }
+      return false;
     } on ArgumentError catch (e) {
       final msg = '${e.message}';
       if (msg.toLowerCase().contains('email')) {
@@ -398,6 +448,19 @@ class ProfileNotifier extends ChangeNotifier {
       _clearFieldErrors();
       _toastMessage = 'Password berhasil diubah';
       return true;
+    } on ApiException catch (e) {
+      final oldErr = e.firstFieldError('old_password');
+      final newErr = e.firstFieldError('new_password');
+      if (oldErr != null) {
+        _oldPasswordError = oldErr;
+      } else if (newErr != null) {
+        _newPasswordError = newErr;
+      } else if (e.message.toLowerCase().contains('lama')) {
+        _oldPasswordError = e.message;
+      } else {
+        _newPasswordError = e.message;
+      }
+      return false;
     } on ArgumentError catch (e) {
       _newPasswordError = '${e.message}';
       return false;

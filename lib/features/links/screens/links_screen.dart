@@ -272,6 +272,8 @@ class LinksScreen extends StatelessWidget {
                                                 _openEditDesign(context, ngl),
                                             onEditLink: () =>
                                                 _openEditLink(context, ngl),
+                                            onShareRecorded: () =>
+                                                repository.recordShare(ngl.id),
                                             onSoftDelete: () =>
                                                 repository.softDelete(ngl.id),
                                           );

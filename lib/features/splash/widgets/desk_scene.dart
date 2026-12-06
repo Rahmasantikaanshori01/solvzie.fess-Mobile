@@ -5,7 +5,7 @@ import 'package:mobile/core/constants/colors.dart';
 class DeskScene extends StatelessWidget {
   final double scale;
   final bool isSmallHeight;
-  final double swingAngle; // in radians, for animated green sticky note
+  final double swingAngle;
 
   const DeskScene({
     super.key,
@@ -21,88 +21,99 @@ class DeskScene extends StatelessWidget {
         ? screenHeight * 0.61
         : screenHeight * 0.70;
 
-    return Positioned.fill(
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          // Table surface (grid with #0E5368 to #123F64)
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            top: deskSurfaceTop,
-            child: CustomPaint(
-              painter: _DeskSurfaceGridPainter(),
-            ),
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        // Table surface
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          top: deskSurfaceTop,
+          child: CustomPaint(
+            painter: _DeskSurfaceGridPainter(),
           ),
-          // Hanging rope across the top (rotate -3deg)
-          Positioned(
-            top: (isSmallHeight ? 26.0 : 34.0) * scale,
-            left: -35.0 * scale,
-            right: -35.0 * scale,
-            child: Transform.rotate(
-              angle: -3.0 * math.pi / 180.0,
-              child: Container(
-                height: 3.0 * scale,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [SplashColors.rope1, SplashColors.rope2],
+        ),
+
+        // Hanging rope
+        Positioned(
+          top: (isSmallHeight ? 26.0 : 34.0) * scale,
+          left: -35.0 * scale,
+          right: -35.0 * scale,
+          child: Transform.rotate(
+            angle: -3.0 * math.pi / 180.0,
+            child: Container(
+              height: 3.0 * scale,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [SplashColors.rope1, SplashColors.rope2],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.25),
+                    offset: Offset(0, 2.0 * scale),
+                    blurRadius: 2.0 * scale,
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.25),
-                      offset: Offset(0, 2.0 * scale),
-                      blurRadius: 2.0 * scale,
-                    ),
-                  ],
-                ),
+                ],
               ),
             ),
           ),
-          // Green sticky note (swings between -7deg and 4deg)
-          Positioned(
-            top: (isSmallHeight ? 26.0 : 34.0) * scale,
-            left: 48.0 * scale,
-            child: Transform.rotate(
-              angle: (-7.0 * math.pi / 180.0) + swingAngle,
-              alignment: const Alignment(0.0, -1.2),
-              child: _buildStickyNote(
-                gradient: const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [SplashColors.greenSticky, SplashColors.greenStickyDark],
-                ),
-                scale: scale,
+        ),
+
+        // Green sticky note
+        Positioned(
+          top: (isSmallHeight ? 26.0 : 34.0) * scale,
+          left: 48.0 * scale,
+          child: Transform.rotate(
+            angle: (-7.0 * math.pi / 180.0) + swingAngle,
+            alignment: const Alignment(0.0, -1.2),
+            child: _buildStickyNote(
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  SplashColors.greenSticky,
+                  SplashColors.greenStickyDark,
+                ],
               ),
+              scale: scale,
             ),
           ),
-          // Yellow sticky note (rotate 9deg)
-          Positioned(
-            top: (isSmallHeight ? 34.0 : 43.0) * scale,
-            left: 140.0 * scale,
-            child: Transform.rotate(
-              angle: 9.0 * math.pi / 180.0,
-              child: _buildStickyNote(
-                gradient: const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [SplashColors.yellow, SplashColors.yellowDark],
-                ),
-                scale: scale,
+        ),
+
+        // Yellow sticky note
+        Positioned(
+          top: (isSmallHeight ? 34.0 : 43.0) * scale,
+          left: 140.0 * scale,
+          child: Transform.rotate(
+            angle: 9.0 * math.pi / 180.0,
+            child: _buildStickyNote(
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  SplashColors.yellow,
+                  SplashColors.yellowDark,
+                ],
               ),
+              scale: scale,
             ),
           ),
-          // Drink cup on the right side (rotate 3deg)
-          Positioned(
-            top: (isSmallHeight ? 52.0 : 70.0) * scale,
-            right: -25.0 * scale,
-            child: Transform.rotate(
-              angle: 3.0 * math.pi / 180.0,
-              child: _buildCup(scale: scale, isSmall: isSmallHeight),
+        ),
+
+        // Drink cup
+        Positioned(
+          top: (isSmallHeight ? 52.0 : 70.0) * scale,
+          right: -25.0 * scale,
+          child: Transform.rotate(
+            angle: 3.0 * math.pi / 180.0,
+            child: _buildCup(
+              scale: scale,
+              isSmall: isSmallHeight,
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -133,7 +144,8 @@ class DeskScene extends StatelessWidget {
             ],
           ),
         ),
-        // Pink circular pin on rope
+
+        // Pink circular pin
         Positioned(
           top: -4.0 * scale,
           child: Container(
@@ -156,7 +168,10 @@ class DeskScene extends StatelessWidget {
     );
   }
 
-  Widget _buildCup({required double scale, required bool isSmall}) {
+  Widget _buildCup({
+    required double scale,
+    required bool isSmall,
+  }) {
     final double cupWidth = (isSmall ? 82.0 : 104.0) * scale;
     final double cupHeight = (isSmall ? 132.0 : 168.0) * scale;
     final double strawHeight = (isSmall ? 74.0 : 94.0) * scale;
@@ -167,7 +182,7 @@ class DeskScene extends StatelessWidget {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          // Mint straw (rotate 10deg)
+          // Mint straw
           Positioned(
             top: 0,
             left: 63.0 * scale * (isSmall ? 0.8 : 1.0),
@@ -178,7 +193,10 @@ class DeskScene extends StatelessWidget {
                 height: strawHeight,
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
-                    colors: [SplashColors.straw1, SplashColors.straw2],
+                    colors: [
+                      SplashColors.straw1,
+                      SplashColors.straw2,
+                    ],
                   ),
                   borderRadius: BorderRadius.circular(8.0 * scale),
                   boxShadow: [
@@ -192,7 +210,8 @@ class DeskScene extends StatelessWidget {
               ),
             ),
           ),
-          // Cup body (purple gradient with highlight)
+
+          // Cup body
           Positioned(
             top: 60.0 * scale,
             left: 10.0 * scale,
@@ -226,7 +245,8 @@ class DeskScene extends StatelessWidget {
               ),
             ),
           ),
-          // Cup lid (oval)
+
+          // Cup lid
           Positioned(
             top: 50.0 * scale,
             left: 6.0 * scale,
@@ -235,10 +255,16 @@ class DeskScene extends StatelessWidget {
               height: 34.0 * scale,
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                  colors: [SplashColors.cupLid1, SplashColors.cupLid2],
+                  colors: [
+                    SplashColors.cupLid1,
+                    SplashColors.cupLid2,
+                  ],
                 ),
                 borderRadius: BorderRadius.all(
-                  Radius.elliptical(cupWidth + 8.0 * scale, 34.0 * scale),
+                  Radius.elliptical(
+                    cupWidth + 8.0 * scale,
+                    34.0 * scale,
+                  ),
                 ),
                 boxShadow: [
                   BoxShadow(
@@ -259,30 +285,54 @@ class DeskScene extends StatelessWidget {
 class _DeskSurfaceGridPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    // Fill surface gradient (#0E5368 to #123F64)
-    final rect = Rect.fromLTWH(0, 0, size.width, size.height);
+    // Fill surface gradient
+    final rect = Rect.fromLTWH(
+      0,
+      0,
+      size.width,
+      size.height,
+    );
+
     final bgPaint = Paint()
       ..shader = const LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
-        colors: [Color(0xFF0E5368), Color(0xFF123F64)],
+        colors: [
+          Color(0xFF0E5368),
+          Color(0xFF123F64),
+        ],
       ).createShader(rect);
+
     canvas.drawRect(rect, bgPaint);
 
-    // Draw grid lines (20px spacing with mint 0.16)
+    // Draw grid lines
     final gridPaint = Paint()
       ..color = SplashColors.mint.withValues(alpha: 0.16)
       ..strokeWidth = 1.0;
 
     const double step = 20.0;
+
     for (double y = 0; y <= size.height; y += step) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
+      canvas.drawLine(
+        Offset(0, y),
+        Offset(size.width, y),
+        gridPaint,
+      );
     }
+
     for (double x = 0; x <= size.width; x += step) {
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), gridPaint);
+      canvas.drawLine(
+        Offset(x, 0),
+        Offset(x, size.height),
+        gridPaint,
+      );
     }
   }
 
   @override
-  bool shouldRepaint(covariant _DeskSurfaceGridPainter oldDelegate) => false;
+  bool shouldRepaint(
+    covariant _DeskSurfaceGridPainter oldDelegate,
+  ) {
+    return false;
+  }
 }

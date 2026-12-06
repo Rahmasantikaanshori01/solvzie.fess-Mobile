@@ -16,6 +16,7 @@ class LinkCard extends StatelessWidget {
   final VoidCallback onToggleActive;
   final VoidCallback? onEditDesign;
   final VoidCallback? onEditLink;
+  final VoidCallback? onShareRecorded;
   final Future<void> Function() onSoftDelete;
 
   const LinkCard({
@@ -26,18 +27,23 @@ class LinkCard extends StatelessWidget {
     required this.onToggleActive,
     this.onEditDesign,
     this.onEditLink,
+    this.onShareRecorded,
     required this.onSoftDelete,
   });
 
   Future<void> _copyLink(BuildContext context) async {
     await Clipboard.setData(ClipboardData(text: ngl.shareUrl));
+    onShareRecorded?.call();
     if (!context.mounted) return;
     _showToast(context, 'Link disalin');
   }
 
   Future<void> _shareLink(BuildContext context) async {
+    onShareRecorded?.call();
     if (kIsWeb) {
-      await _copyLink(context);
+      await Clipboard.setData(ClipboardData(text: ngl.shareUrl));
+      if (!context.mounted) return;
+      _showToast(context, 'Link disalin');
       return;
     }
     try {
@@ -46,7 +52,9 @@ class LinkCard extends StatelessWidget {
       );
     } catch (_) {
       if (context.mounted) {
-        await _copyLink(context);
+        await Clipboard.setData(ClipboardData(text: ngl.shareUrl));
+        if (!context.mounted) return;
+        _showToast(context, 'Link disalin');
       }
     }
   }

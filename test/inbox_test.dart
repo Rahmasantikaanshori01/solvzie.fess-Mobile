@@ -148,237 +148,11 @@ void main() {
     });
 
     testWidgets(
-        'Inbox renders 3 tabs, unread/read cards, inactive NGL message, and empty state',
-        (tester) async {
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: MainShell(
-            username: 'solvera',
-            repository: nglRepo,
-            messageRepository: msgRepo,
-            storyExportService: exportService,
-            initialTab: 2,
-          ),
-        ),
-      );
-      await tester.pump();
-
-      expect(find.text('INBOX'), findsWidgets);
-      expect(find.text('2 BARU'), findsOneWidget);
-      expect(find.text('Semua'), findsOneWidget);
-      expect(find.text('Belum dibaca'), findsOneWidget);
-      expect(find.text('Arsip'), findsOneWidget);
-
-      expect(find.byType(MessageRowCard), findsNWidgets(5));
-      expect(find.text('Pesan baru!'), findsNWidgets(2));
-      expect(find.text('NGL lama (nonaktif)'), findsOneWidget);
-
-      // Unread body is hidden in Inbox row; read body preview is shown
-      expect(
-        find.text(
-          'semangat ujiannya ya! kamu pasti bisa, jangan lupa istirahat.',
-        ),
-        findsNothing,
-      );
-      expect(
-        find.text('makasih sudah jadi teman seangkatan yang seru banget!'),
-        findsOneWidget,
-      );
-
-      // Switch to Belum dibaca
-      await tester.tap(find.text('Belum dibaca'));
-      await tester.pump();
-      expect(find.byType(MessageRowCard), findsNWidgets(2));
-
-      // Switch to Arsip (empty initially -> shared empty state)
-      await tester.tap(find.text('Arsip'));
-      await tester.pump();
-      expect(find.byType(MessageRowCard), findsNothing);
-      expect(find.text('Masih sepi di sini'), findsOneWidget);
-      expect(
-        find.text('Bagikan link-mu biar pesan rahasia mulai berdatangan.'),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets(
-        'Inbox loading & error state with Coba lagi button',
-        (tester) async {
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
-
-      msgRepo.setSimulatedState(loading: true);
-      await tester.pumpWidget(
-        MaterialApp(
-          home: InboxScreen(
-            username: 'solvera',
-            messageRepository: msgRepo,
-            nglRepository: nglRepo,
-            storyExportService: exportService,
-          ),
-        ),
-      );
-      await tester.pump();
-      expect(find.text('Sebentar, ya...'), findsOneWidget);
-
-      msgRepo.setSimulatedState(loading: false, error: 'Koneksi terputus');
-      await tester.pump();
-      expect(find.text('Oops, ada yang nyangkut'), findsOneWidget);
-      expect(find.text('Coba lagi'), findsOneWidget);
-
-      await tester.tap(find.text('Coba lagi'));
-      await tester.pump();
-      expect(find.byType(MessageRowCard), findsNWidgets(5));
-    });
-
-    testWidgets(
-        'End-to-end flow: Inbox -> Pesan (marks read & syncs Home/Link/Nav) -> Story -> Archive -> Restore',
-        (tester) async {
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: MainShell(
-            username: 'solvera',
-            repository: nglRepo,
-            messageRepository: msgRepo,
-            storyExportService: exportService,
-            initialTab: 2,
-          ),
-        ),
-      );
-      await tester.pump();
-
-      // Open Belum dibaca tab (so tab persistence is also tested)
-      await tester.tap(find.text('Belum dibaca'));
-      await tester.pump();
-      expect(find.byType(MessageRowCard), findsNWidgets(2));
-
-      // Tap unread message (msg-2: second card) -> opens PesanScreen
-      await tester.tap(find.byType(MessageRowCard).at(1));
-      await tester.pumpAndSettle();
-
-      expect(find.byType(PesanScreen), findsOneWidget);
-      expect(find.byType(AppBottomNav), findsNothing);
-      expect(find.text('PESAN'), findsWidgets);
-      expect(find.text('ANONIM'), findsOneWidget);
-      expect(find.text('Lagu buat kamu'), findsNothing);
-      expect(
-        find.text('terima kasih sudah jadi teman sekelas yang baik!'),
-        findsOneWidget,
-      );
-
-      // Opening Pesan marked msg-2 as read (unreadCount = 1)
-      expect(msgRepo.unreadCount, 1);
-      expect(msgRepo.inboxMessageCount, 5);
-
-      // Go back -> still on Belum dibaca tab with 1 unread remaining
-      await tester.tap(find.bySemanticsLabel('Kembali'));
-      await tester.pumpAndSettle();
-      expect(find.byType(InboxScreen), findsOneWidget);
-      expect(find.text('1 BARU'), findsOneWidget);
-      expect(find.byType(MessageRowCard), findsOneWidget);
-
-      // Open remaining unread message (msg-1) -> unreadCount becomes 0
-      await tester.tap(find.byType(MessageRowCard).first);
-      await tester.pumpAndSettle();
-      expect(msgRepo.unreadCount, 0);
-
-      // Open StoryScreen from PesanScreen
-      await tester.tap(find.text('Buat story'));
-      await tester.pumpAndSettle();
-      expect(find.byType(StoryScreen), findsOneWidget);
-      expect(find.byType(PhonePreview), findsOneWidget);
-
-      // Save & Share invoke StoryExportService
-      await tester.ensureVisible(find.text('Simpan'));
-      await tester.tap(find.text('Simpan'));
-      await tester.pumpAndSettle();
-      expect(exportService.saveCallCount, 1);
-
-      await tester.ensureVisible(find.text('Bagikan ke Instagram Story'));
-      await tester.tap(find.text('Bagikan ke Instagram Story'));
-      await tester.pumpAndSettle();
-      expect(exportService.shareCallCount, 1);
-
-      // Sudah dipost -> confirm -> archive -> opens ArsipScreen
-      await tester.ensureVisible(find.text('Sudah dipost'));
-      await tester.tap(find.text('Sudah dipost'));
-      await tester.pumpAndSettle();
-      expect(find.text('Pindahkan ke Arsip?'), findsOneWidget);
-
-      await tester.tap(find.text('Pindahkan'));
-      await tester.pumpAndSettle();
-      expect(find.byType(ArsipScreen), findsOneWidget);
-      expect(find.text('1 PESAN'), findsOneWidget);
-      expect(msgRepo.inboxMessageCount, 4);
-
-      // Restore from ArsipScreen
-      await tester.tap(find.text('Kembalikan ke Inbox'));
-      await tester.pumpAndSettle();
-      expect(msgRepo.inboxMessageCount, 5);
-      expect(find.text('Arsip masih kosong'), findsOneWidget);
-
-      // Pop ArsipScreen -> PesanScreen -> InboxScreen
-      await tester.tap(find.bySemanticsLabel('Kembali'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('Kembali'));
-      await tester.pumpAndSettle();
-
-      // Badge N BARU hidden when unreadCount == 0
-      expect(find.text('0 BARU'), findsNothing);
-      expect(find.text('2 BARU'), findsNothing);
-      expect(find.text('1 BARU'), findsNothing);
-
-      // Check Beranda & Link synced to 5 inbox messages & 0 unread
-      await tester.tap(find.text('Beranda'));
-      await tester.pump();
-      final homeFinder = find.byType(HomeScreen);
-      expect(
-        find.descendant(of: homeFinder, matching: find.text('5')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: homeFinder, matching: find.text('0')),
-        findsOneWidget,
-      );
-
-      await tester.tap(find.text('Link'));
-      await tester.pump();
-      final linksFinder = find.byType(LinksScreen);
-      expect(
-        find.descendant(
-          of: linksFinder,
-          matching: find.text('2 pesan · semua sudah dibaca', findRichText: true),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: linksFinder,
-          matching: find.textContaining('baru', findRichText: true),
-        ),
-        findsNothing,
-      );
-    });
-
-    testWidgets(
-        'InboxScreen responsive without overflow at 360x640, 390x844, 430x932',
-        (tester) async {
-      for (final size in const [
-        Size(360, 640),
-        Size(390, 844),
-        Size(430, 932),
-      ]) {
-        tester.view.physicalSize = size;
+      'Inbox renders 3 tabs, unread/read cards, inactive NGL message, and empty state',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
 
         await tester.pumpWidget(
           MaterialApp(
@@ -386,19 +160,267 @@ void main() {
               username: 'solvera',
               repository: nglRepo,
               messageRepository: msgRepo,
+              storyExportService: exportService,
               initialTab: 2,
             ),
           ),
         );
         await tester.pump();
 
+        expect(find.text('INBOX'), findsWidgets);
+        expect(find.text('2 BARU'), findsOneWidget);
+        expect(find.text('Semua'), findsOneWidget);
+        expect(find.text('Belum dibaca'), findsOneWidget);
+        expect(find.text('Arsip'), findsOneWidget);
+
+        expect(find.byType(MessageRowCard), findsNWidgets(5));
+        expect(find.text('Pesan baru!'), findsNWidgets(2));
+        expect(find.text('NGL lama (nonaktif)'), findsOneWidget);
+
+        // Unread body is hidden in Inbox row; read body preview is shown.
         expect(
-          tester.takeException(),
-          isNull,
-          reason: 'Overflow on InboxScreen at $size',
+          find.text(
+            'semangat ujiannya ya! kamu pasti bisa, jangan lupa istirahat.',
+          ),
+          findsNothing,
         );
-      }
-      addTearDown(tester.view.reset);
-    });
+        expect(
+          find.text('makasih sudah jadi teman seangkatan yang seru banget!'),
+          findsOneWidget,
+        );
+
+        // Switch to Belum dibaca.
+        await tester.tap(find.text('Belum dibaca'));
+        await tester.pump();
+        expect(find.byType(MessageRowCard), findsNWidgets(2));
+
+        // Switch to Arsip.
+        await tester.tap(find.text('Arsip'));
+        await tester.pump();
+        expect(find.byType(MessageRowCard), findsNothing);
+        expect(find.text('Masih sepi di sini'), findsOneWidget);
+        expect(
+          find.text('Bagikan link-mu biar pesan rahasia mulai berdatangan.'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'Inbox loading & error state with Coba lagi button',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        msgRepo.setSimulatedState(loading: true);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: InboxScreen(
+              username: 'solvera',
+              messageRepository: msgRepo,
+              nglRepository: nglRepo,
+              storyExportService: exportService,
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(find.text('Sebentar, ya...'), findsOneWidget);
+
+        msgRepo.setSimulatedState(loading: false, error: 'Koneksi terputus');
+        await tester.pump();
+        expect(find.text('Oops, ada yang nyangkut'), findsOneWidget);
+        expect(find.text('Coba lagi'), findsOneWidget);
+
+        await tester.tap(find.text('Coba lagi'));
+        await tester.pump();
+        expect(find.byType(MessageRowCard), findsNWidgets(5));
+      },
+    );
+
+    testWidgets(
+      'End-to-end flow: Inbox -> Pesan (marks read & syncs Home/Link/Nav) -> Story -> Archive -> Restore',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: MainShell(
+              username: 'solvera',
+              repository: nglRepo,
+              messageRepository: msgRepo,
+              storyExportService: exportService,
+              initialTab: 2,
+            ),
+          ),
+        );
+        await tester.pump();
+
+        // Open Belum dibaca tab.
+        await tester.tap(find.text('Belum dibaca'));
+        await tester.pump();
+        expect(find.byType(MessageRowCard), findsNWidgets(2));
+
+        // Tap unread message (msg-2: second card) -> opens PesanScreen.
+        await tester.tap(find.byType(MessageRowCard).at(1));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(PesanScreen), findsOneWidget);
+        expect(find.byType(AppBottomNav), findsNothing);
+        expect(find.text('PESAN'), findsWidgets);
+        expect(find.text('ANONIM'), findsOneWidget);
+        expect(find.text('Lagu buat kamu'), findsNothing);
+        expect(
+          find.text('terima kasih sudah jadi teman sekelas yang baik!'),
+          findsOneWidget,
+        );
+
+        // Opening Pesan marked msg-2 as read.
+        expect(msgRepo.unreadCount, 1);
+        expect(msgRepo.inboxMessageCount, 5);
+
+        // Go back -> still on Belum dibaca tab with 1 unread remaining.
+        await tester.tap(find.bySemanticsLabel('Kembali'));
+        await tester.pumpAndSettle();
+        expect(find.byType(InboxScreen), findsOneWidget);
+        expect(find.text('1 BARU'), findsOneWidget);
+        expect(find.byType(MessageRowCard), findsOneWidget);
+
+        // Open remaining unread message (msg-1).
+        await tester.tap(find.byType(MessageRowCard).first);
+        await tester.pumpAndSettle();
+        expect(msgRepo.unreadCount, 0);
+
+        // Open StoryScreen from PesanScreen.
+        await tester.tap(find.text('Buat story'));
+        await tester.pumpAndSettle();
+        expect(find.byType(StoryScreen), findsOneWidget);
+        expect(find.byType(PhonePreview), findsOneWidget);
+
+        // Save invokes StoryExportService.
+        final saveButton = find.byKey(
+          const ValueKey('story-save-button'),
+        );
+        expect(saveButton, findsOneWidget);
+
+        await tester.ensureVisible(saveButton);
+        await tester.tap(saveButton);
+        await tester.pump(const Duration(milliseconds: 200));
+        await tester.pumpAndSettle();
+
+        expect(exportService.saveCallCount, 1);
+
+        // Share invokes StoryExportService.
+        final shareButton = find.byKey(
+          const ValueKey('story-share-button'),
+        );
+        expect(shareButton, findsOneWidget);
+
+        await tester.ensureVisible(shareButton);
+        await tester.tap(shareButton);
+        await tester.pump(const Duration(milliseconds: 200));
+        await tester.pumpAndSettle();
+
+        expect(exportService.shareCallCount, 1);
+
+        // Sudah dipost -> confirm -> archive -> opens ArsipScreen.
+        await tester.ensureVisible(find.text('Sudah dipost'));
+        await tester.tap(find.text('Sudah dipost'));
+        await tester.pumpAndSettle();
+        expect(find.text('Pindahkan ke Arsip?'), findsOneWidget);
+
+        await tester.tap(find.text('Pindahkan'));
+        await tester.pumpAndSettle();
+        expect(find.byType(ArsipScreen), findsOneWidget);
+        expect(find.text('1 PESAN'), findsOneWidget);
+        expect(msgRepo.inboxMessageCount, 4);
+
+        // Restore from ArsipScreen.
+        await tester.tap(find.text('Kembalikan ke Inbox'));
+        await tester.pumpAndSettle();
+        expect(msgRepo.inboxMessageCount, 5);
+        expect(find.text('Arsip masih kosong'), findsOneWidget);
+
+        // Pop ArsipScreen -> PesanScreen -> InboxScreen.
+        await tester.tap(find.bySemanticsLabel('Kembali'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.bySemanticsLabel('Kembali'));
+        await tester.pumpAndSettle();
+
+        // Badge N BARU hidden when unreadCount == 0.
+        expect(find.text('0 BARU'), findsNothing);
+        expect(find.text('2 BARU'), findsNothing);
+        expect(find.text('1 BARU'), findsNothing);
+
+        // Check Beranda & Link synced to 5 inbox messages & 0 unread.
+        await tester.tap(find.text('Beranda'));
+        await tester.pump();
+        final homeFinder = find.byType(HomeScreen);
+        expect(
+          find.descendant(of: homeFinder, matching: find.text('5')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: homeFinder, matching: find.text('0')),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.text('Link'));
+        await tester.pump();
+        final linksFinder = find.byType(LinksScreen);
+        expect(
+          find.descendant(
+            of: linksFinder,
+            matching: find.text(
+              '2 pesan · semua sudah dibaca',
+              findRichText: true,
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: linksFinder,
+            matching: find.textContaining('baru', findRichText: true),
+          ),
+          findsNothing,
+        );
+      },
+    );
+
+    testWidgets(
+      'InboxScreen responsive without overflow at 360x640, 390x844, 430x932',
+      (tester) async {
+        for (final size in const [
+          Size(360, 640),
+          Size(390, 844),
+          Size(430, 932),
+        ]) {
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1.0;
+
+          await tester.pumpWidget(
+            MaterialApp(
+              home: MainShell(
+                username: 'solvera',
+                repository: nglRepo,
+                messageRepository: msgRepo,
+                initialTab: 2,
+              ),
+            ),
+          );
+          await tester.pump();
+
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: 'Overflow on InboxScreen at $size',
+          );
+        }
+        addTearDown(tester.view.reset);
+      },
+    );
   });
 }

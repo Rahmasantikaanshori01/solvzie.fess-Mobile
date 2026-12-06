@@ -39,12 +39,31 @@ class NglThumbnail extends StatelessWidget {
   Widget build(BuildContext context) {
     final bool hasPhotoBytes =
         ngl.backgroundType == BackgroundType.photo && ngl.photoBytes != null;
+    final bool hasPhotoUrl = ngl.backgroundType == BackgroundType.photo &&
+        ngl.photoUrl != null &&
+        ngl.photoUrl!.isNotEmpty;
     final gradColors = gradientColorsFor(ngl.gradientKey);
 
     Widget content;
     if (hasPhotoBytes) {
       content = Image.memory(
         ngl.photoBytes!,
+        fit: BoxFit.cover,
+        width: width,
+        height: height,
+        errorBuilder: (context, error, stackTrace) => Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: gradColors,
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+          ),
+        ),
+      );
+    } else if (hasPhotoUrl) {
+      content = Image.network(
+        ngl.photoUrl!,
         fit: BoxFit.cover,
         width: width,
         height: height,

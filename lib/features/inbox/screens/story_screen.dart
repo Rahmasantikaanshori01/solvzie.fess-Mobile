@@ -86,15 +86,16 @@ class _StoryScreenState extends State<StoryScreen> {
     );
   }
 
-  Future<Uint8List> _prepareAndCaptureExport(PickedTemplateImage? photo) async {
-    await precacheImage(
-      const AssetImage(StoryWatermark.logoAssetPath),
-      context,
-    );
-    if (photo != null && mounted) {
-      await precacheImage(MemoryImage(photo.bytes), context);
+  // Tunggu sampai frame selesai dirender sebelum mengambil gambar Story.
+  Future<Uint8List> _prepareAndCaptureExport(
+    PickedTemplateImage? photo,
+  ) async {
+    await WidgetsBinding.instance.endOfFrame;
+
+    if (!mounted) {
+      return Uint8List(0);
     }
-    await Future.delayed(const Duration(milliseconds: 100));
+
     return _exportService.capturePreview(_exportBoundaryKey);
   }
 
@@ -103,14 +104,28 @@ class _StoryScreenState extends State<StoryScreen> {
     PickedTemplateImage? photo,
   ) async {
     if (_isExporting) return;
+
     setState(() => _isExporting = true);
+
     final pngBytes = await _prepareAndCaptureExport(photo);
+
     final result = await _exportService.shareStory(
       pngBytes,
       fileName: 'solvzie-story-${message.id}',
       caption: message.text,
     );
+
+    if (result.success) {
+      try {
+        await widget.messageRepository.markStoryPublished(
+          message.id,
+          archive: false,
+        );
+      } catch (_) {}
+    }
+
     if (!mounted) return;
+
     setState(() => _isExporting = false);
     _showToast(result.message, isError: !result.success);
   }
@@ -120,13 +135,18 @@ class _StoryScreenState extends State<StoryScreen> {
     PickedTemplateImage? photo,
   ) async {
     if (_isExporting) return;
+
     setState(() => _isExporting = true);
+
     final pngBytes = await _prepareAndCaptureExport(photo);
+
     final result = await _exportService.saveToGallery(
       pngBytes,
       fileName: 'solvzie-story-${message.id}',
     );
+
     if (!mounted) return;
+
     setState(() => _isExporting = false);
     _showToast(result.message, isError: !result.success);
   }
@@ -251,8 +271,17 @@ class _StoryScreenState extends State<StoryScreen> {
     );
 
     if (confirmed == true) {
-      await widget.messageRepository.archive(message.id);
+      try {
+        await widget.messageRepository.markStoryPublished(
+          message.id,
+          archive: true,
+        );
+      } catch (_) {
+        await widget.messageRepository.archive(message.id);
+      }
+
       if (!mounted) return;
+
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(
           builder: (_) => ArsipScreen(
@@ -304,11 +333,13 @@ class _StoryScreenState extends State<StoryScreen> {
     }
 
     final NglItem? ngl = _resolveNgl(message.nglId);
+
     final BackgroundType backgroundType = ngl != null &&
             ngl.backgroundType == BackgroundType.photo &&
             ngl.photoBytes != null
         ? BackgroundType.photo
         : BackgroundType.gradient;
+
     final PickedTemplateImage? photo =
         backgroundType == BackgroundType.photo && ngl?.photoBytes != null
             ? PickedTemplateImage(
@@ -318,8 +349,10 @@ class _StoryScreenState extends State<StoryScreen> {
                 name: ngl.name,
               )
             : null;
+
     final GradientPreset gradientKey =
         ngl?.gradientKey ?? GradientPreset.candySunset;
+
     final BubblePosition bubblePosition =
         ngl?.bubblePosition ?? BubblePosition.tengah;
 
@@ -328,8 +361,6 @@ class _StoryScreenState extends State<StoryScreen> {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // Full-bleed 9:16 (360x640 -> 1080x1920 @ 3.0x) export canvas rendered
-          // behind the opaque screen so it stays laid out & painted cleanly.
           IgnorePointer(
             child: Align(
               alignment: Alignment.topLeft,
@@ -387,188 +418,203 @@ class _StoryScreenState extends State<StoryScreen> {
 
                             // Primary share button
                             GestureDetector(
+                              key: const ValueKey('story-share-button'),
                               onTap: () => _handleShare(message, photo),
-                        child: Container(
-                          height: 52,
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [SplashColors.purple, SplashColors.blue],
-                              begin: Alignment.centerLeft,
-                              end: Alignment.centerRight,
-                            ),
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(
-                              color: SplashColors.white,
-                              width: 2.0,
-                            ),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: SplashColors.buttonPurpleShadow,
-                                offset: Offset(0, 4),
-                                blurRadius: 0,
-                              ),
-                            ],
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Icon(
-                                Icons.share_rounded,
-                                color: SplashColors.white,
-                                size: 19,
-                              ),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  'Bagikan ke Instagram Story',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontFamily: SplashTypography.fontFredoka,
-                                    fontFamilyFallback:
-                                        SplashTypography.fontFallbackSans,
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w700,
-                                    color: SplashColors.white,
+                              child: Container(
+                                height: 52,
+                                decoration: BoxDecoration(
+                                  gradient: const LinearGradient(
+                                    colors: [
+                                      SplashColors.purple,
+                                      SplashColors.blue,
+                                    ],
+                                    begin: Alignment.centerLeft,
+                                    end: Alignment.centerRight,
                                   ),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: SplashColors.white,
+                                    width: 2.0,
+                                  ),
+                                  boxShadow: const [
+                                    BoxShadow(
+                                      color: SplashColors.buttonPurpleShadow,
+                                      offset: Offset(0, 4),
+                                      blurRadius: 0,
+                                    ),
+                                  ],
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    const Icon(
+                                      Icons.share_rounded,
+                                      color: SplashColors.white,
+                                      size: 19,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Flexible(
+                                      child: Text(
+                                        'Bagikan ke Instagram Story',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontFamily:
+                                              SplashTypography.fontFredoka,
+                                          fontFamilyFallback: SplashTypography
+                                              .fontFallbackSans,
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w700,
+                                          color: SplashColors.white,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
+
+                            const SizedBox(height: 12),
+
+                            // Dual secondary row: Simpan ke galeri & Sudah dipost
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: GestureDetector(
+                                    key: const ValueKey('story-save-button'),
+                                    onTap: () =>
+                                        _handleSaveToGallery(message, photo),
+                                    child: Container(
+                                      height: 48,
+                                      decoration: BoxDecoration(
+                                        color: SplashColors.white
+                                            .withValues(alpha: 0.10),
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                        border: Border.all(
+                                          color: SplashColors.white,
+                                          width: 2.0,
+                                        ),
+                                        boxShadow: const [
+                                          BoxShadow(
+                                            color:
+                                                SplashColors.inboxCardDropShadow,
+                                            offset: Offset(0, 3.5),
+                                            blurRadius: 0,
+                                          ),
+                                        ],
+                                      ),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                        ),
+                                        child: Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          children: [
+                                            const Icon(
+                                              Icons.image_outlined,
+                                              color: SplashColors.white,
+                                              size: 18,
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Flexible(
+                                              child: FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                child: Text(
+                                                  'Simpan',
+                                                  maxLines: 1,
+                                                  style: TextStyle(
+                                                    fontFamily: SplashTypography
+                                                        .fontFredoka,
+                                                    fontFamilyFallback:
+                                                        SplashTypography
+                                                            .fontFallbackSans,
+                                                    fontSize: 14,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: SplashColors.white,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: GestureDetector(
+                                    onTap: () =>
+                                        _confirmMoveToArchive(message),
+                                    child: Container(
+                                      height: 48,
+                                      decoration: BoxDecoration(
+                                        color: SplashColors.mint,
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                        border: Border.all(
+                                          color: SplashColors.white,
+                                          width: 2.0,
+                                        ),
+                                        boxShadow: const [
+                                          BoxShadow(
+                                            color: SplashColors.mintDeep,
+                                            offset: Offset(0, 3.5),
+                                            blurRadius: 0,
+                                          ),
+                                        ],
+                                      ),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                        ),
+                                        child: Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          children: [
+                                            const Icon(
+                                              Icons.check_rounded,
+                                              color: SplashColors.ink,
+                                              size: 18,
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Flexible(
+                                              child: FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                child: Text(
+                                                  'Sudah dipost',
+                                                  maxLines: 1,
+                                                  style: TextStyle(
+                                                    fontFamily: SplashTypography
+                                                        .fontFredoka,
+                                                    fontFamilyFallback:
+                                                        SplashTypography
+                                                            .fontFallbackSans,
+                                                    fontSize: 14,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: SplashColors.ink,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
                       ),
-
-                      const SizedBox(height: 12),
-
-                      // Dual secondary row: Simpan ke galeri & Sudah dipost
-                      Row(
-                        children: [
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: () => _handleSaveToGallery(message, photo),
-                              child: Container(
-                                height: 48,
-                                decoration: BoxDecoration(
-                                  color: SplashColors.white
-                                      .withValues(alpha: 0.10),
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(
-                                    color: SplashColors.white,
-                                    width: 2.0,
-                                  ),
-                                  boxShadow: const [
-                                    BoxShadow(
-                                      color: SplashColors.inboxCardDropShadow,
-                                      offset: Offset(0, 3.5),
-                                      blurRadius: 0,
-                                    ),
-                                  ],
-                                ),
-                                child: Padding(
-                                  padding:
-                                      const EdgeInsets.symmetric(horizontal: 8),
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      const Icon(
-                                        Icons.image_outlined,
-                                        color: SplashColors.white,
-                                        size: 18,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Flexible(
-                                        child: FittedBox(
-                                          fit: BoxFit.scaleDown,
-                                          child: Text(
-                                            'Simpan',
-                                            maxLines: 1,
-                                            style: TextStyle(
-                                              fontFamily:
-                                                  SplashTypography.fontFredoka,
-                                              fontFamilyFallback:
-                                                  SplashTypography
-                                                      .fontFallbackSans,
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w700,
-                                              color: SplashColors.white,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: () => _confirmMoveToArchive(message),
-                              child: Container(
-                                height: 48,
-                                decoration: BoxDecoration(
-                                  color: SplashColors.mint,
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(
-                                    color: SplashColors.white,
-                                    width: 2.0,
-                                  ),
-                                  boxShadow: const [
-                                    BoxShadow(
-                                      color: SplashColors.mintDeep,
-                                      offset: Offset(0, 3.5),
-                                      blurRadius: 0,
-                                    ),
-                                  ],
-                                ),
-                                child: Padding(
-                                  padding:
-                                      const EdgeInsets.symmetric(horizontal: 8),
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      const Icon(
-                                        Icons.check_rounded,
-                                        color: SplashColors.ink,
-                                        size: 18,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Flexible(
-                                        child: FittedBox(
-                                          fit: BoxFit.scaleDown,
-                                          child: Text(
-                                            'Sudah dipost',
-                                            maxLines: 1,
-                                            style: TextStyle(
-                                              fontFamily:
-                                                  SplashTypography.fontFredoka,
-                                              fontFamilyFallback:
-                                                  SplashTypography
-                                                      .fontFallbackSans,
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w700,
-                                              color: SplashColors.ink,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
-        ),
-      ),
+            ),
           ),
         ],
       ),

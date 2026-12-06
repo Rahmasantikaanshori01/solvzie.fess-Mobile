@@ -15,11 +15,13 @@ import 'package:mobile/features/splash/widgets/fish_painter.dart';
 class LupaPasswordScreen extends StatefulWidget {
   final VoidCallback? onBack;
   final Duration simulatedDelay;
+  final AccountRepository? accountRepository;
 
   const LupaPasswordScreen({
     super.key,
     this.onBack,
     this.simulatedDelay = const Duration(milliseconds: 600),
+    this.accountRepository,
   });
 
   @override
@@ -67,7 +69,21 @@ class _LupaPasswordScreenState extends State<LupaPasswordScreen> {
       _isLoading = true;
     });
 
-    await Future<void>.delayed(widget.simulatedDelay);
+    final repo = widget.accountRepository;
+    if (repo != null && repo.isRemote) {
+      try {
+        await repo.requestPasswordReset(email: email);
+      } catch (e) {
+        if (!mounted) return;
+        setState(() {
+          _isLoading = false;
+          _errorMsg = 'Gagal mengirim permintaan reset. Coba lagi.';
+        });
+        return;
+      }
+    } else {
+      await Future<void>.delayed(widget.simulatedDelay);
+    }
     if (!mounted) return;
     setState(() {
       _isLoading = false;

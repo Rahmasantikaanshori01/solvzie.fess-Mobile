@@ -32,11 +32,17 @@ abstract class NglRepository extends ChangeNotifier {
   int get unreadMessageCount;
 
   Future<List<NglItem>> getNgls();
+  Future<void> refresh() async {
+    await getNgls();
+  }
+
   Future<bool> isSlugAvailable(String slug, {String? excludeNglId});
   Future<void> addNgl(NglItem item);
   Future<void> updateNgl(NglItem item);
   Future<void> toggleActive(String id);
+  Future<void> recordShare(String id) async {}
   Future<void> softDelete(String id);
+  void clearSessionCache() {}
 }
 
 class MockNglRepository extends NglRepository {

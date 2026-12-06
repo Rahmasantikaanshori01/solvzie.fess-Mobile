@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mobile/core/constants/colors.dart';
 import 'package:mobile/core/constants/typography.dart';
+import 'package:mobile/core/network/api_client.dart';
 import 'package:mobile/features/ngl_create/screens/tema_screen.dart';
 import 'package:mobile/features/ngl_create/state/ngl_create_controller.dart';
 import 'package:mobile/features/ngl_create/widgets/back_header.dart';
@@ -74,10 +75,17 @@ class _BuatNglScreenState extends State<BuatNglScreen> {
       if (confirmed != true || !mounted) return;
     }
 
-    await ctrl.repository.updateNgl(ctrl.buildUpdatedLinkItem());
-    ctrl.markSaved();
-    if (!mounted) return;
-    Navigator.of(context).pop(true);
+    try {
+      await ctrl.repository.updateNgl(ctrl.buildUpdatedLinkItem());
+      ctrl.markSaved();
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message), duration: const Duration(seconds: 3)),
+      );
+    }
   }
 
   Future<bool?> _confirmSlugChange() {

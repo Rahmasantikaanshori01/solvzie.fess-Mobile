@@ -7,6 +7,8 @@ class MessageItem {
   final DateTime createdAt;
   final bool isRead;
   final bool isArchived;
+  final DateTime? storyPublishedAt;
+  final int storySharedCount;
 
   const MessageItem({
     required this.id,
@@ -16,7 +18,11 @@ class MessageItem {
     required this.createdAt,
     this.isRead = false,
     this.isArchived = false,
+    this.storyPublishedAt,
+    this.storySharedCount = 0,
   });
+
+  bool get isStoryPublished => storyPublishedAt != null;
 
   MessageItem copyWith({
     String? id,
@@ -26,6 +32,8 @@ class MessageItem {
     DateTime? createdAt,
     bool? isRead,
     bool? isArchived,
+    DateTime? storyPublishedAt,
+    int? storySharedCount,
   }) {
     return MessageItem(
       id: id ?? this.id,
@@ -35,6 +43,8 @@ class MessageItem {
       createdAt: createdAt ?? this.createdAt,
       isRead: isRead ?? this.isRead,
       isArchived: isArchived ?? this.isArchived,
+      storyPublishedAt: storyPublishedAt ?? this.storyPublishedAt,
+      storySharedCount: storySharedCount ?? this.storySharedCount,
     );
   }
 }

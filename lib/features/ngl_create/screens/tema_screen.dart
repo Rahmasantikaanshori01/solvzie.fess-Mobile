@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mobile/core/constants/colors.dart';
 import 'package:mobile/core/constants/typography.dart';
+import 'package:mobile/core/network/api_client.dart';
 import 'package:mobile/features/inbox/widgets/story_message_bubble.dart';
 import 'package:mobile/features/ngl_create/models/ngl_draft.dart';
 import 'package:mobile/features/ngl_create/screens/pratinjau_screen.dart';
@@ -179,10 +180,17 @@ class _TemaScreenState extends State<TemaScreen> {
     final ctrl = widget.controller;
 
     if (ctrl.mode == NglFormMode.editDesign) {
-      await ctrl.repository.updateNgl(ctrl.buildUpdatedDesignItem());
-      ctrl.markSaved();
-      if (!mounted) return;
-      Navigator.of(context).pop(true);
+      try {
+        await ctrl.repository.updateNgl(ctrl.buildUpdatedDesignItem());
+        ctrl.markSaved();
+        if (!mounted) return;
+        Navigator.of(context).pop(true);
+      } on ApiException catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message), duration: const Duration(seconds: 3)),
+        );
+      }
       return;
     }
 

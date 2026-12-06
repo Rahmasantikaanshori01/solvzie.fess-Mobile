@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mobile/core/constants/colors.dart';
 import 'package:mobile/core/constants/typography.dart';
+import 'package:mobile/core/network/api_client.dart';
 import 'package:mobile/features/inbox/widgets/story_message_bubble.dart';
 import 'package:mobile/features/ngl_create/state/ngl_create_controller.dart';
 import 'package:mobile/features/ngl_create/widgets/back_header.dart';
@@ -17,11 +18,32 @@ class PratinjauScreen extends StatelessWidget {
   });
 
   Future<void> _handleSimpanNgl(BuildContext context) async {
-    // Buat NglItem baru dengan ID unik (tidak menimpa yang lama)
-    final newItem = controller.buildNglItem();
-    // Simpan ke repository bersama di posisi paling atas (index 0)
-    await controller.repository.addNgl(newItem);
-    controller.markSaved();
+    try {
+      // Buat NglItem baru dengan ID unik dan simpan ke repository
+      final newItem = controller.buildNglItem();
+      await controller.repository.addNgl(newItem);
+      controller.markSaved();
+    } on ApiException catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: SplashColors.danger,
+          content: Text(e.message),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+      return;
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: SplashColors.danger,
+          content: Text('Gagal menyimpan NGL: $e'),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+      return;
+    }
 
     if (!context.mounted) return;
 

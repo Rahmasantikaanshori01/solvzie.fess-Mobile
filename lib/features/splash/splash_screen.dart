@@ -102,14 +102,14 @@ class _SplashScreenState extends State<SplashScreen>
     const letterPopCurve = Cubic(0.2, 1.6, 0.5, 1.0);
     _letterPops = List.generate(12, (i) {
       final double startMs = 1000.0 + (i * 80.0);
-      final double endMs   = (startMs + 400.0).clamp(0.0, 5200.0);
+      final double endMs = (startMs + 400.0).clamp(0.0, 5200.0);
 
       return Tween<double>(begin: 0.0, end: 1.0).animate(
         CurvedAnimation(
           parent: _mainController,
           curve: Interval(
             startMs / 5200.0,
-            endMs   / 5200.0,
+            endMs / 5200.0,
             curve: letterPopCurve,
           ),
         ),
@@ -150,20 +150,32 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+
     if (!_initialized) {
       _initialized = true;
-
-      // Always play our own Flutter animations regardless of system animation
-      // scale setting. Many Xiaomi/Redmi/MIUI devices report
-      // disableAnimations=true (system animation scale 0x or accessibility
-      // "Remove animations") which would skip the entire splash sequence.
-      // Our splash is a core UX experience, not a system transition, so we
-      // drive it ourselves.
       _startAnimations();
     }
   }
 
   void _startAnimations() {
+    final bool disableAnimations =
+        MediaQuery.of(context).disableAnimations;
+
+    if (disableAnimations) {
+      // Tampilkan kondisi akhir tanpa menjalankan animasi.
+      _isReady = true;
+      _mainController.value = 1.0;
+      _swingController.value = 1.0;
+
+      // Splash selesai setelah 2 detik.
+      _doneTimer = Timer(const Duration(seconds: 2), () {
+        _finishOnce();
+      });
+
+      return;
+    }
+
+    // Perilaku normal: animasi berjalan selama 5,2 detik.
     _swingController.repeat(reverse: true);
     _mainController.forward();
 
@@ -218,7 +230,7 @@ class _SplashScreenState extends State<SplashScreen>
     return PopScope(
       canPop: false,
       child: Scaffold(
-        backgroundColor: const Color(0xFF0E4659), // outer background matching tablet viewport
+        backgroundColor: const Color(0xFF0E4659),
         body: Center(
           child: SizedBox(
             width: compositionWidth,
@@ -249,7 +261,7 @@ class _SplashScreenState extends State<SplashScreen>
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  // 1. Desk background (table grid, hanging rope, sticky notes, cup)
+                  // 1. Desk background
                   ExcludeSemantics(
                     child: AnimatedBuilder(
                       animation: _swingController,
@@ -263,7 +275,7 @@ class _SplashScreenState extends State<SplashScreen>
                     ),
                   ),
 
-                  // 2. Desk stickers (desk fish and '2026' burst)
+                  // 2. Desk stickers
                   ExcludeSemantics(
                     child: StickersWidget(
                       scale: scale,
@@ -271,19 +283,19 @@ class _SplashScreenState extends State<SplashScreen>
                     ),
                   ),
 
-                  // 3. Foreground content: Laptop & Bottom section in a responsive Column
+                  // 3. Foreground content
                   SafeArea(
                     child: Padding(
                       padding: EdgeInsets.symmetric(horizontal: 20.0 * scale),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          // Top spacing (responsive margin-top)
+                          // Top spacing
                           SizedBox(
                             height: (isSmallHeight ? 24.0 : 48.0) * scale,
                           ),
 
-                          // Laptop (screen, 3D wordmark, pills, star, keyboard, trackpad)
+                          // Laptop
                           ExcludeSemantics(
                             child: RepaintBoundary(
                               child: AnimatedBuilder(
@@ -308,10 +320,10 @@ class _SplashScreenState extends State<SplashScreen>
                             ),
                           ),
 
-                          // Spacer absorbs all remaining vertical height dynamically
+                          // Spacer
                           const Spacer(),
 
-                          // Bottom section: LogoCompact, Tagline, FishProgressBar, Status
+                          // Bottom section
                           Column(
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.center,
@@ -326,13 +338,16 @@ class _SplashScreenState extends State<SplashScreen>
                               Text(
                                 'kirim dan terima pesan anonim',
                                 style: SplashTypography.subtitle(
-                                  fontSize: (isSmallHeight ? 11.5 : 13.0) * scale,
+                                  fontSize:
+                                      (isSmallHeight ? 11.5 : 13.0) * scale,
                                 ),
                                 textAlign: TextAlign.center,
                               ),
-                              SizedBox(height: (isSmallHeight ? 8.0 : 12.0) * scale),
+                              SizedBox(
+                                height: (isSmallHeight ? 8.0 : 12.0) * scale,
+                              ),
 
-                              // Fish Progress Bar (linear swim from 2.0s to 4.4s)
+                              // Fish Progress Bar
                               ExcludeSemantics(
                                 child: RepaintBoundary(
                                   child: AnimatedBuilder(
@@ -346,16 +361,19 @@ class _SplashScreenState extends State<SplashScreen>
                                   ),
                                 ),
                               ),
-                              SizedBox(height: (isSmallHeight ? 6.0 : 8.0) * scale),
+                              SizedBox(
+                                height: (isSmallHeight ? 6.0 : 8.0) * scale,
+                              ),
 
-                              // Status text ("Memuat..." -> "Siap!", live region)
+                              // Status text
                               Semantics(
                                 liveRegion: true,
                                 label: _isReady ? 'Siap!' : 'Memuat...',
                                 child: Text(
                                   _isReady ? 'Siap!' : 'Memuat...',
                                   style: SplashTypography.statusText(
-                                    fontSize: (isSmallHeight ? 11.0 : 12.0) * scale,
+                                    fontSize:
+                                        (isSmallHeight ? 11.0 : 12.0) * scale,
                                   ),
                                 ),
                               ),
@@ -363,7 +381,9 @@ class _SplashScreenState extends State<SplashScreen>
                           ),
 
                           // Bottom padding
-                          SizedBox(height: (isSmallHeight ? 8.0 : 16.0) * scale),
+                          SizedBox(
+                            height: (isSmallHeight ? 8.0 : 16.0) * scale,
+                          ),
                         ],
                       ),
                     ),

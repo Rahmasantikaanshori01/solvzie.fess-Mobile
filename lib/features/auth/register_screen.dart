@@ -2,29 +2,22 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:mobile/core/constants/colors.dart';
 import 'package:mobile/core/constants/typography.dart';
+import 'package:mobile/core/network/api_client.dart';
+import 'package:mobile/features/profile/repository/account_repository.dart';
 import 'package:mobile/features/splash/widgets/burst_painter.dart';
 import 'package:mobile/features/splash/widgets/fish_painter.dart';
 
 /// RegisterScreen for solvzie.fess
-///
-/// Implemented directly from the Figma Make reference design:
-/// - Screen container: 22px grid on #155E75 (teal) background, max-width 430px centered.
-/// - Background floating decos: Fish rotated -12° and StickerStar rotated +7°.
-/// - Hero section: Standard Logo (solvzie.fess with speech bubble) + "DAFTAR" 3D title with
-///   "GABUNG, YUK!" slant pill and ✦ spark + subtitle "Bikin ruang rahasiamu sendiri.".
-/// - Auth card: White card with 3px #D946EF border, 28px radius, and 0 8px 0 shadow.
-/// - Form: Username, Email, Password (with toggle), and Konfirmasi password (with toggle).
-/// - Button: "Buat akun" primary gradient button with 0 4px 0 #683EA9 shadow.
-/// - Switch: "Sudah punya akun? Login" linking back to LoginScreen.
-/// - Footer note: "100% anonim, 100% kamu." in Space Mono #A7F3D0.
 class RegisterScreen extends StatefulWidget {
   final VoidCallback? onRegisterSuccess;
   final VoidCallback? onNavigateToLogin;
+  final AccountRepository? accountRepository;
 
   const RegisterScreen({
     super.key,
     this.onRegisterSuccess,
     this.onNavigateToLogin,
+    this.accountRepository,
   });
 
   @override
@@ -46,6 +39,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
   bool _isConfirmVisible = false;
   bool _submitted = false;
   bool _isButtonPressed = false;
+  bool _isSubmitting = false;
+
+  String? _serverUsernameError;
+  String? _serverEmailError;
+  String? _serverPasswordError;
+  String? _serverConfirmError;
 
   @override
   void initState() {
@@ -69,9 +68,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
-  void _submitRegister() {
+  Future<void> _submitRegister() async {
+    if (_isSubmitting) return;
+
     setState(() {
       _submitted = true;
+      _serverUsernameError = null;
+      _serverEmailError = null;
+      _serverPasswordError = null;
+      _serverConfirmError = null;
     });
 
     final username = _usernameController.text.trim();
@@ -84,11 +89,64 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final bool isPasswordValid = password.length >= 6;
     final bool isConfirmValid = confirm.isNotEmpty && confirm == password;
 
-    if (!isUsernameValid || !isEmailValid || !isPasswordValid || !isConfirmValid) {
+    if (!isUsernameValid ||
+        !isEmailValid ||
+        !isPasswordValid ||
+        !isConfirmValid) {
       return;
     }
 
-    // Dismiss keyboard
+    final repo = widget.accountRepository;
+
+    if (repo != null && repo.isRemote) {
+      setState(() => _isSubmitting = true);
+
+      try {
+        await repo.register(
+          username: username,
+          email: email,
+          password: password,
+          passwordConfirmation: confirm,
+        );
+
+        if (!mounted) return;
+
+        setState(() => _isSubmitting = false);
+      } on ApiException catch (e) {
+        if (!mounted) return;
+
+        setState(() {
+          _isSubmitting = false;
+          _serverUsernameError = e.firstFieldError('username');
+          _serverEmailError = e.firstFieldError('email');
+          _serverPasswordError = e.firstFieldError('password');
+
+          if (_serverUsernameError == null &&
+              _serverEmailError == null &&
+              _serverPasswordError == null) {
+            if (e.message.toLowerCase().contains('email')) {
+              _serverEmailError = e.message;
+            } else if (e.message.toLowerCase().contains('password')) {
+              _serverPasswordError = e.message;
+            } else {
+              _serverUsernameError = e.message;
+            }
+          }
+        });
+
+        return;
+      } catch (_) {
+        if (!mounted) return;
+
+        setState(() {
+          _isSubmitting = false;
+          _serverUsernameError = 'Gagal terhubung ke server.';
+        });
+
+        return;
+      }
+    }
+
     FocusScope.of(context).unfocus();
 
     if (widget.onRegisterSuccess != null) {
@@ -114,7 +172,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
           ),
           duration: const Duration(seconds: 2),
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
         ),
       );
     }
@@ -134,8 +194,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final double screenWidth = size.width;
     final double screenHeight = size.height;
 
-    // Responsive tablet/desktop constraint matching Figma Make .app-shell (max 430px)
     final double compositionWidth = screenWidth > 430.0 ? 430.0 : screenWidth;
+
     final bool isSmallHeight = screenHeight < 700;
 
     final username = _usernameController.text.trim();
@@ -145,22 +205,23 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     final String? usernameError = _submitted && username.length < 3
         ? 'Minimal 3 karakter, ya.'
-        : null;
+        : _serverUsernameError;
 
-    final String? emailError = _submitted && (email.isEmpty || !email.contains('@'))
+    final String? emailError =
+        _submitted && (email.isEmpty || !email.contains('@'))
         ? 'Masukkan email yang valid.'
-        : null;
+        : _serverEmailError;
 
     final String? passwordError = _submitted && password.length < 6
         ? 'Password minimal 6 karakter.'
-        : null;
+        : _serverPasswordError;
 
     final String? confirmError = _submitted && confirm != password
         ? 'Password belum sama.'
-        : null;
+        : _serverConfirmError;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0E4659), // outer desktop/tablet background
+      backgroundColor: const Color(0xFF0E4659),
       body: Center(
         child: SizedBox(
           width: compositionWidth,
@@ -181,28 +242,22 @@ class _RegisterScreenState extends State<RegisterScreen> {
             ),
             child: Stack(
               children: [
-                // 1. 22px Grid background pattern
                 Positioned.fill(
-                  child: CustomPaint(
-                    painter: const _RegisterGridPainter(),
-                  ),
+                  child: CustomPaint(painter: const _RegisterGridPainter()),
                 ),
 
-                // 2. Floating deco: Fish (top: 90, right: -16, rotate -12°)
                 Positioned(
                   top: isSmallHeight ? 45 : 90,
                   right: -16,
                   child: const _RegisterFishDeco(),
                 ),
 
-                // 3. Floating deco: Star (top: 135, left: -18, rotate 7°)
                 Positioned(
                   top: isSmallHeight ? 90 : 135,
                   left: -18,
                   child: const _RegisterStarDeco(size: 54),
                 ),
 
-                // 4. Scrollable foreground content
                 SafeArea(
                   child: SingleChildScrollView(
                     physics: const BouncingScrollPhysics(),
@@ -213,25 +268,22 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        // ── Hero Section ─────────────────────────────────────
                         SizedBox(height: isSmallHeight ? 4.0 : 12.0),
 
-                        // Logo: solvzie.fess
                         const _RegisterLogo(),
 
                         SizedBox(height: isSmallHeight ? 8.0 : 20.0),
 
-                        // Title: "DAFTAR" + "GABUNG, YUK!" slant pill + ✦ spark
                         _RegisterPageTitle(isSmallHeight: isSmallHeight),
 
-                        // Subtitle: "Bikin ruang rahasiamu sendiri."
                         Padding(
                           padding: const EdgeInsets.only(top: 8.0),
                           child: Text(
                             'Bikin ruang rahasiamu sendiri.',
                             style: TextStyle(
                               fontFamily: SplashTypography.fontInter,
-                              fontFamilyFallback: SplashTypography.fontFallbackSans,
+                              fontFamilyFallback:
+                                  SplashTypography.fontFallbackSans,
                               fontSize: 13.0,
                               color: Colors.white.withValues(alpha: 0.90),
                               fontWeight: FontWeight.w400,
@@ -242,7 +294,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
                         SizedBox(height: isSmallHeight ? 12.0 : 18.0),
 
-                        // ── Auth Card ────────────────────────────────────────
                         Container(
                           decoration: BoxDecoration(
                             color: Colors.white,
@@ -254,7 +305,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             boxShadow: const [
                               BoxShadow(
                                 offset: Offset(0, 8),
-                                color: Color(0x73501B64), // rgba(80, 27, 100, 0.45)
+                                color: Color(0x73501B64),
                                 blurRadius: 0,
                               ),
                             ],
@@ -263,7 +314,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              // 1. Username Field
                               _RegisterField(
                                 label: 'Username',
                                 placeholder: 'username kamu',
@@ -278,7 +328,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
                               SizedBox(height: isSmallHeight ? 9.0 : 13.0),
 
-                              // 2. Email Field
                               _RegisterField(
                                 label: 'Email',
                                 placeholder: 'nama@email.com',
@@ -294,7 +343,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
                               SizedBox(height: isSmallHeight ? 9.0 : 13.0),
 
-                              // 3. Password Field
                               _RegisterField(
                                 label: 'Password',
                                 placeholder: 'minimal 6 karakter',
@@ -328,7 +376,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
                               SizedBox(height: isSmallHeight ? 9.0 : 13.0),
 
-                              // 4. Konfirmasi password Field
                               _RegisterField(
                                 label: 'Konfirmasi password',
                                 placeholder: 'ulangi password',
@@ -362,7 +409,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
                               SizedBox(height: isSmallHeight ? 14.0 : 18.0),
 
-                              // Button "Buat akun"
                               GestureDetector(
                                 onTapDown: (_) =>
                                     setState(() => _isButtonPressed = true),
@@ -393,23 +439,35 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                       boxShadow: [
                                         BoxShadow(
                                           offset: Offset(
-                                              0, _isButtonPressed ? 2 : 4),
+                                            0,
+                                            _isButtonPressed ? 2 : 4,
+                                          ),
                                           color: const Color(0xFF683EA9),
                                           blurRadius: 0,
                                         ),
                                       ],
                                     ),
                                     alignment: Alignment.center,
-                                    child: const Text(
-                                      'Buat akun',
-                                      style: TextStyle(
-                                        fontFamily: SplashTypography.fontFredoka,
-                                        fontSize: 14.0,
-                                        fontWeight: FontWeight.w700,
-                                        color: Colors.white,
-                                        letterSpacing: 0.2,
-                                      ),
-                                    ),
+                                    child: _isSubmitting
+                                        ? const SizedBox(
+                                            width: 20,
+                                            height: 20,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2.5,
+                                              color: Colors.white,
+                                            ),
+                                          )
+                                        : const Text(
+                                            'Buat akun',
+                                            style: TextStyle(
+                                              fontFamily:
+                                                  SplashTypography.fontFredoka,
+                                              fontSize: 14.0,
+                                              fontWeight: FontWeight.w700,
+                                              color: Colors.white,
+                                              letterSpacing: 0.2,
+                                            ),
+                                          ),
                                   ),
                                 ),
                               ),
@@ -417,44 +475,49 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               SizedBox(height: isSmallHeight ? 10.0 : 13.0),
 
                               // Switch: Sudah punya akun? Login
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  const Text(
-                                    'Sudah punya akun? ',
-                                    style: TextStyle(
-                                      fontFamily: SplashTypography.fontInter,
-                                      fontFamilyFallback:
-                                          SplashTypography.fontFallbackSans,
-                                      fontSize: 12.0,
-                                      color: Color(0xFF70687D),
-                                    ),
-                                  ),
-                                  GestureDetector(
-                                    behavior: HitTestBehavior.opaque,
-                                    onTap: _onLoginTap,
-                                    child: const Text(
-                                      'Login',
+                              SizedBox(
+                                width: double.infinity,
+                                child: Wrap(
+                                  alignment: WrapAlignment.center,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    const Text(
+                                      'Sudah punya akun? ',
                                       style: TextStyle(
                                         fontFamily: SplashTypography.fontInter,
                                         fontFamilyFallback:
                                             SplashTypography.fontFallbackSans,
                                         fontSize: 12.0,
-                                        fontWeight: FontWeight.w800,
-                                        color: Color(0xFFA855F7),
-                                        decoration: TextDecoration.underline,
-                                        decorationColor: Color(0xFFA855F7),
+                                        color: Color(0xFF70687D),
                                       ),
                                     ),
-                                  ),
-                                ],
+                                    GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: _onLoginTap,
+                                      child: const Text(
+                                        'Login',
+                                        style: TextStyle(
+                                          fontFamily:
+                                              SplashTypography.fontInter,
+                                          fontFamilyFallback:
+                                              SplashTypography.fontFallbackSans,
+                                          fontSize: 12.0,
+                                          fontWeight: FontWeight.w800,
+                                          color: Color(0xFFA855F7),
+                                          decoration: TextDecoration.underline,
+                                          decorationColor: Color(0xFFA855F7),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ],
                           ),
                         ),
 
-                        // ── Footer Note ──────────────────────────────────────
                         const SizedBox(height: 16.0),
+
                         const Text(
                           '100% anonim, 100% kamu.',
                           style: TextStyle(
@@ -485,7 +548,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
 // ── Private Sub-Widgets ──────────────────────────────────────────────────────
 
-/// 22px x 22px grid painter on top of #155E75 (matching Figma CSS background-size: 22px 22px)
 class _RegisterGridPainter extends CustomPainter {
   const _RegisterGridPainter();
 
@@ -496,9 +558,11 @@ class _RegisterGridPainter extends CustomPainter {
       ..strokeWidth = 1.0;
 
     const double step = 22.0;
+
     for (double x = 0; x <= size.width; x += step) {
       canvas.drawLine(Offset(x, 0), Offset(x, size.height), linePaint);
     }
+
     for (double y = 0; y <= size.height; y += step) {
       canvas.drawLine(Offset(0, y), Offset(size.width, y), linePaint);
     }
@@ -508,7 +572,6 @@ class _RegisterGridPainter extends CustomPainter {
   bool shouldRepaint(covariant _RegisterGridPainter oldDelegate) => false;
 }
 
-/// Floating deco: Orange fish rotated -12° (matching Figma CSS .fish-deco)
 class _RegisterFishDeco extends StatelessWidget {
   const _RegisterFishDeco();
 
@@ -516,15 +579,11 @@ class _RegisterFishDeco extends StatelessWidget {
   Widget build(BuildContext context) {
     return Transform.rotate(
       angle: -12.0 * math.pi / 180.0,
-      child: const FishWidget(
-        width: 72,
-        height: 42,
-      ),
+      child: const FishWidget(width: 72, height: 42),
     );
   }
 }
 
-/// Floating deco: Magenta sticker star with white drop-shadow, rotated 7° (matching Figma CSS .star-deco)
 class _RegisterStarDeco extends StatelessWidget {
   final double size;
 
@@ -540,7 +599,6 @@ class _RegisterStarDeco extends StatelessWidget {
         child: Stack(
           alignment: Alignment.center,
           children: [
-            // White drop shadow underlay (filter: drop-shadow(0 3px 0 #fff))
             Transform.translate(
               offset: const Offset(0, 3),
               child: CustomPaint(
@@ -548,12 +606,10 @@ class _RegisterStarDeco extends StatelessWidget {
                 painter: const BurstPainter(fillColor: Colors.white),
               ),
             ),
-            // Magenta star body
             CustomPaint(
               size: Size(size, size),
               painter: const BurstPainter(fillColor: SplashColors.magenta),
             ),
-            // Label ✦
             const Text(
               '✦',
               style: TextStyle(
@@ -571,7 +627,7 @@ class _RegisterStarDeco extends StatelessWidget {
   }
 }
 
-/// Standard Logo widget: mint speech bubble with 3 dots and tail + "solvzie.fess"
+/// Logo solvzie.fess
 class _RegisterLogo extends StatelessWidget {
   const _RegisterLogo();
 
@@ -581,100 +637,104 @@ class _RegisterLogo extends StatelessWidget {
     const double bubbleWidth = 29.0;
     const double bubbleHeight = 23.0;
 
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        // Speech bubble icon
-        SizedBox(
-          width: bubbleWidth,
-          height: bubbleHeight + 4,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              // Bubble body
-              Container(
-                width: bubbleWidth,
-                height: bubbleHeight,
-                decoration: BoxDecoration(
-                  color: SplashColors.mint,
-                  borderRadius: BorderRadius.circular(9.0),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x40155E75), // rgba(21, 94, 117, 0.25)
-                      offset: Offset(-3, -3),
-                      blurRadius: 0,
-                    ),
-                  ],
-                ),
-                child: Center(
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: List.generate(
-                      3,
-                      (index) => Container(
-                        margin: const EdgeInsets.symmetric(horizontal: 1.5),
-                        width: 4.0,
-                        height: 4.0,
-                        decoration: const BoxDecoration(
-                          color: SplashColors.ink,
-                          shape: BoxShape.circle,
+    // Perbaikan responsivitas: logo mengecil jika ruang horizontal terbatas.
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          SizedBox(
+            width: bubbleWidth,
+            height: bubbleHeight + 4,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Container(
+                  width: bubbleWidth,
+                  height: bubbleHeight,
+                  decoration: BoxDecoration(
+                    color: SplashColors.mint,
+                    borderRadius: BorderRadius.circular(9.0),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x40155E75),
+                        offset: Offset(-3, -3),
+                        blurRadius: 0,
+                      ),
+                    ],
+                  ),
+                  child: Center(
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: List.generate(
+                        3,
+                        (index) => Container(
+                          margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                          width: 4.0,
+                          height: 4.0,
+                          decoration: const BoxDecoration(
+                            color: SplashColors.ink,
+                            shape: BoxShape.circle,
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              // Bubble tail at bottom left
-              Positioned(
-                bottom: 0,
-                left: 6.0,
-                child: CustomPaint(
-                  size: const Size(6.0, 5.0),
-                  painter: _RegisterBubbleTailPainter(color: SplashColors.mint),
+                Positioned(
+                  bottom: 0,
+                  left: 6.0,
+                  child: CustomPaint(
+                    size: const Size(6.0, 5.0),
+                    painter: _RegisterBubbleTailPainter(
+                      color: SplashColors.mint,
+                    ),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-        const SizedBox(width: 8.0),
-        // Logo text: solvzie
-        const Text(
-          'solvzie',
-          style: TextStyle(
-            fontFamily: SplashTypography.fontFredoka,
-            fontSize: baseFontSize,
-            fontWeight: FontWeight.w700,
-            color: Colors.white,
-            letterSpacing: -0.8,
-            height: 1.0,
+
+          const SizedBox(width: 8.0),
+
+          const Text(
+            'solvzie',
+            style: TextStyle(
+              fontFamily: SplashTypography.fontFredoka,
+              fontSize: baseFontSize,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+              letterSpacing: -0.8,
+              height: 1.0,
+            ),
           ),
-        ),
-        // Dot: .
-        const Text(
-          '.',
-          style: TextStyle(
-            fontFamily: SplashTypography.fontFredoka,
-            fontSize: 32.0,
-            fontWeight: FontWeight.w700,
-            color: SplashColors.pink,
-            letterSpacing: -0.8,
-            height: 1.0,
+
+          const Text(
+            '.',
+            style: TextStyle(
+              fontFamily: SplashTypography.fontFredoka,
+              fontSize: 32.0,
+              fontWeight: FontWeight.w700,
+              color: SplashColors.pink,
+              letterSpacing: -0.8,
+              height: 1.0,
+            ),
           ),
-        ),
-        // Logo text: fess
-        const Text(
-          'fess',
-          style: TextStyle(
-            fontFamily: SplashTypography.fontFredoka,
-            fontSize: baseFontSize,
-            fontWeight: FontWeight.w700,
-            color: Colors.white,
-            letterSpacing: -0.8,
-            height: 1.0,
+
+          const Text(
+            'fess',
+            style: TextStyle(
+              fontFamily: SplashTypography.fontFredoka,
+              fontSize: baseFontSize,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+              letterSpacing: -0.8,
+              height: 1.0,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -695,6 +755,7 @@ class _RegisterBubbleTailPainter extends CustomPainter {
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.fill;
+
     canvas.drawPath(path, paint);
   }
 
@@ -703,7 +764,7 @@ class _RegisterBubbleTailPainter extends CustomPainter {
       oldDelegate.color != color;
 }
 
-/// PageTitle widget: "DAFTAR" with 3D text-shadow + "GABUNG, YUK!" slant pill + ✦ spark
+/// Judul DAFTAR dan badge GABUNG, YUK!
 class _RegisterPageTitle extends StatelessWidget {
   final bool isSmallHeight;
 
@@ -716,65 +777,74 @@ class _RegisterPageTitle extends StatelessWidget {
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Transform.rotate(
-              angle: -1.0 * math.pi / 180.0,
-              child: Text(
-                'DAFTAR',
-                style: TextStyle(
-                  fontFamily: SplashTypography.fontFredoka,
-                  fontSize: titleFontSize,
-                  fontWeight: FontWeight.w700,
-                  color: SplashColors.mint,
-                  letterSpacing: -2.0,
-                  height: 0.9,
-                  shadows: const [
-                    Shadow(offset: Offset(0, 5), color: Color(0xFF188C72)),
-                    Shadow(offset: Offset(0, 9), color: Color(0x521E1B3A)),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Transform.rotate(
-              angle: -5.0 * math.pi / 180.0,
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 13.0, vertical: 6.0),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFFFF9A3D), Color(0xFFFF6EC7)],
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
-                  ),
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: Colors.white, width: 2.0),
-                  boxShadow: const [
-                    BoxShadow(
-                      offset: Offset(0, 3),
-                      color: Color(0xFFA23A92),
-                      blurRadius: 0,
-                    ),
-                  ],
-                ),
-                child: const Text(
-                  'GABUNG, YUK!',
+        // Perbaikan responsivitas: judul menyesuaikan lebar layar.
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Transform.rotate(
+                angle: -1.0 * math.pi / 180.0,
+                child: Text(
+                  'DAFTAR',
                   style: TextStyle(
                     fontFamily: SplashTypography.fontFredoka,
-                    fontSize: 10.0,
+                    fontSize: titleFontSize,
                     fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                    letterSpacing: 0.5,
-                    height: 1.0,
+                    color: SplashColors.mint,
+                    letterSpacing: -2.0,
+                    height: 0.9,
+                    shadows: const [
+                      Shadow(offset: Offset(0, 5), color: Color(0xFF188C72)),
+                      Shadow(offset: Offset(0, 9), color: Color(0x521E1B3A)),
+                    ],
                   ),
                 ),
               ),
-            ),
-          ],
+
+              const SizedBox(width: 8),
+
+              Transform.rotate(
+                angle: -5.0 * math.pi / 180.0,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 13.0,
+                    vertical: 6.0,
+                  ),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFFFF9A3D), Color(0xFFFF6EC7)],
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                    ),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: Colors.white, width: 2.0),
+                    boxShadow: const [
+                      BoxShadow(
+                        offset: Offset(0, 3),
+                        color: Color(0xFFA23A92),
+                        blurRadius: 0,
+                      ),
+                    ],
+                  ),
+                  child: const Text(
+                    'GABUNG, YUK!',
+                    style: TextStyle(
+                      fontFamily: SplashTypography.fontFredoka,
+                      fontSize: 10.0,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                      letterSpacing: 0.5,
+                      height: 1.0,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
+
         Positioned(
           top: -6,
           right: -16,
@@ -795,7 +865,7 @@ class _RegisterPageTitle extends StatelessWidget {
   }
 }
 
-/// Reusable input field matching .field and .field-box in Figma Make
+/// Reusable input field
 class _RegisterField extends StatelessWidget {
   final String label;
   final String placeholder;
@@ -839,7 +909,9 @@ class _RegisterField extends StatelessWidget {
             color: Color(0xFF1E1B3A),
           ),
         ),
+
         const SizedBox(height: 7.0),
+
         Container(
           height: isSmallHeight ? 40.0 : 47.0,
           decoration: BoxDecoration(
@@ -849,14 +921,14 @@ class _RegisterField extends StatelessWidget {
               color: hasError
                   ? const Color(0xFFE8465C)
                   : isFocused
-                      ? SplashColors.teal
-                      : const Color(0xFFB65BE7),
+                  ? SplashColors.teal
+                  : const Color(0xFFB65BE7),
               width: 2.0,
             ),
             boxShadow: isFocused && !hasError
                 ? const [
                     BoxShadow(
-                      color: Color(0x595EEAA8), // rgba(94, 234, 168, 0.35)
+                      color: Color(0x595EEAA8),
                       spreadRadius: 3.0,
                       blurRadius: 0,
                     ),
@@ -893,10 +965,12 @@ class _RegisterField extends StatelessWidget {
                   onChanged: onChanged,
                 ),
               ),
+
               if (rightAction != null) rightAction!,
             ],
           ),
         ),
+
         if (hasError) ...[
           const SizedBox(height: 5.0),
           Text(
