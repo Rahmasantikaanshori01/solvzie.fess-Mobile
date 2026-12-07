@@ -53,6 +53,8 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   late int _currentIndex;
+  late final PageController _pageController;
+  int? _animatingTargetPage;
 
   NglRepository get _repository =>
       widget.repository ?? MockNglRepository.instance;
@@ -82,6 +84,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _currentIndex = widget.initialTab.clamp(0, 3);
+    _pageController = PageController(initialPage: _currentIndex);
     if (widget.accountRepository == null &&
         _accountRepository is MockAccountRepository) {
       (_accountRepository as MockAccountRepository)
@@ -96,6 +99,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _pageController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -158,10 +162,47 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     }
   }
 
+  void _onPageChanged(int index) {
+    if (_animatingTargetPage != null) {
+      if (index == _animatingTargetPage) {
+        _animatingTargetPage = null;
+      }
+      return;
+    }
+    if (_currentIndex != index) {
+      setState(() => _currentIndex = index);
+      _syncTab(index);
+    }
+  }
+
   void _selectTab(int index) {
     if (index < 0 || index > 3) return;
     if (_currentIndex != index) {
       setState(() => _currentIndex = index);
+      if (_pageController.hasClients) {
+        _animatingTargetPage = index;
+        _pageController
+            .animateToPage(
+              index,
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeOut,
+            )
+            .whenComplete(() {
+              if (!mounted) return;
+              if (_animatingTargetPage == index) {
+                _animatingTargetPage = null;
+              }
+              final settledPage = _pageController.hasClients
+                  ? _pageController.page?.round()
+                  : null;
+              if (_animatingTargetPage == null &&
+                  settledPage != null &&
+                  settledPage != _currentIndex) {
+                setState(() => _currentIndex = settledPage);
+                _syncTab(settledPage);
+              }
+            });
+      }
       _syncTab(index);
     } else if (_accountRepository.isRemote) {
       _syncTab(index);
@@ -184,6 +225,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
     if (controller.isSaved && mounted) {
       setState(() => _currentIndex = 1);
+      if (_pageController.hasClients) {
+        _animatingTargetPage = null;
+        _pageController.jumpToPage(1);
+      }
     }
     controller.dispose();
   }
@@ -220,7 +265,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       canPop: _currentIndex == 0,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && _currentIndex != 0) {
-          setState(() => _currentIndex = 0);
+          _selectTab(0);
         }
       },
       child: Scaffold(
@@ -231,8 +276,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
               listenable: _accountRepository,
               builder: (context, _) {
                 final username = _activeUsername;
-                return IndexedStack(
-                  index: _currentIndex,
+                return PageView(
+                  controller: _pageController,
+                  physics: const ClampingScrollPhysics(),
+                  onPageChanged: _onPageChanged,
                   children: [
                     HomeScreen(
                       username: username,

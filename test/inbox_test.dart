@@ -356,7 +356,7 @@ void main() {
 
         // Check Beranda & Link synced to 5 inbox messages & 0 unread.
         await tester.tap(find.text('Beranda'));
-        await tester.pump();
+        await tester.pumpAndSettle();
         final homeFinder = find.byType(HomeScreen);
         expect(
           find.descendant(of: homeFinder, matching: find.text('5')),
@@ -368,7 +368,7 @@ void main() {
         );
 
         await tester.tap(find.text('Link'));
-        await tester.pump();
+        await tester.pumpAndSettle();
         final linksFinder = find.byType(LinksScreen);
         expect(
           find.descendant(

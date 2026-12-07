@@ -16,7 +16,7 @@ import 'package:mobile/features/splash/widgets/fish_painter.dart';
 ///
 /// Connected dynamically to [NglRepository] and [MessageRepository] so stats,
 /// "Link kamu" (2 newest NGLs), and "Aktivitas terbaru" always reflect the shared source of truth.
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   final String username;
   final String? avatarPath;
   final String? avatarUrl;
@@ -42,10 +42,19 @@ class HomeScreen extends StatelessWidget {
     this.showBottomNav = true,
   });
 
-  NglRepository get _repo => repository ?? MockNglRepository.instance;
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  NglRepository get _repo => widget.repository ?? MockNglRepository.instance;
 
   MessageRepository get _msgRepo {
-    if (messageRepository != null) return messageRepository!;
+    if (widget.messageRepository != null) return widget.messageRepository!;
     final repo = _repo;
     if (repo is MockNglRepository) {
       return repo.defaultMessageRepository;
@@ -57,7 +66,7 @@ class HomeScreen extends StatelessWidget {
     final controller = NglCreateController(
       repository: _repo,
       imagePickerService: DefaultImagePickerService(),
-      username: username,
+      username: widget.username,
     );
 
     await Navigator.of(context).push<void>(
@@ -69,13 +78,13 @@ class HomeScreen extends StatelessWidget {
   }
 
   void _handleNavTap(BuildContext context, int index) {
-    if (onNavTap != null) {
-      onNavTap!(index);
+    if (widget.onNavTap != null) {
+      widget.onNavTap!(index);
       return;
     }
     if (index == 0) return;
-    if (index == 1 && onOpenLinksTab != null) {
-      onOpenLinksTab!();
+    if (index == 1 && widget.onOpenLinksTab != null) {
+      widget.onOpenLinksTab!();
       return;
     }
     final labels = ['Beranda', 'Link', 'Inbox', 'Profil'];
@@ -110,6 +119,7 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final size = MediaQuery.sizeOf(context);
     final double screenWidth = size.width;
     final double screenHeight = size.height;
@@ -186,10 +196,10 @@ class HomeScreen extends StatelessWidget {
                               children: [
                                 const Flexible(child: _LogoCompact()),
                                 _AvatarButton(
-                                  username: username,
-                                  avatarPath: avatarPath,
-                                  avatarUrl: avatarUrl,
-                                  onTap: onOpenProfileTab,
+                                  username: widget.username,
+                                  avatarPath: widget.avatarPath,
+                                  avatarUrl: widget.avatarUrl,
+                                  onTap: widget.onOpenProfileTab,
                                 ),
                               ],
                             ),
@@ -207,7 +217,7 @@ class HomeScreen extends StatelessWidget {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   // Greeting
-                                  _GreetingSection(username: username),
+                                  _GreetingSection(username: widget.username),
                                   const SizedBox(height: 14),
 
                                   // Stats card
@@ -222,7 +232,7 @@ class HomeScreen extends StatelessWidget {
                                   _SectionHeader(
                                     title: 'Link kamu',
                                     action: 'Lihat semua',
-                                    onAction: onOpenLinksTab ??
+                                    onAction: widget.onOpenLinksTab ??
                                         () => _handleNavTap(context, 1),
                                   ),
                                   const SizedBox(height: 10),
@@ -236,7 +246,7 @@ class HomeScreen extends StatelessWidget {
                                                 bottom: 10),
                                             child: _NglCard(
                                               ngl: ngl,
-                                              onTap: onOpenLinksTab,
+                                              onTap: widget.onOpenLinksTab,
                                             ),
                                           ),
                                         ),
@@ -245,7 +255,7 @@ class HomeScreen extends StatelessWidget {
 
                                   // Buat NGL button
                                   _CreateNglButton(
-                                    onTap: onCreateNgl ??
+                                    onTap: widget.onCreateNgl ??
                                         () => _defaultCreateNgl(context),
                                   ),
 
@@ -283,7 +293,7 @@ class HomeScreen extends StatelessWidget {
                     ),
 
                     // 4. Bottom Navigation (when rendered standalone)
-                    if (showBottomNav)
+                    if (widget.showBottomNav)
                       Positioned(
                         left: 0,
                         right: 0,

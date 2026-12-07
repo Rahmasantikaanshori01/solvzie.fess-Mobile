@@ -32,8 +32,12 @@ class InboxScreen extends StatefulWidget {
   State<InboxScreen> createState() => _InboxScreenState();
 }
 
-class _InboxScreenState extends State<InboxScreen> {
+class _InboxScreenState extends State<InboxScreen>
+    with AutomaticKeepAliveClientMixin {
   InboxTab _selectedTab = InboxTab.semua;
+
+  @override
+  bool get wantKeepAlive => true;
 
   List<MessageItem> _messagesForTab(MessageRepository repo) {
     switch (_selectedTab) {
@@ -62,6 +66,7 @@ class _InboxScreenState extends State<InboxScreen> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final repo = widget.messageRepository;
 
     return InboxGridBackground(

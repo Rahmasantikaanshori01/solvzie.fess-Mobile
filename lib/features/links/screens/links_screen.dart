@@ -11,7 +11,7 @@ import 'package:mobile/features/ngl_create/services/image_picker_service.dart';
 import 'package:mobile/features/ngl_create/state/ngl_create_controller.dart';
 
 /// Real Links management page ("LINK") connected to the shared [NglRepository] and [MessageRepository].
-class LinksScreen extends StatelessWidget {
+class LinksScreen extends StatefulWidget {
   final NglRepository repository;
   final MessageRepository? messageRepository;
   final ImagePickerService? imagePickerService;
@@ -28,6 +28,15 @@ class LinksScreen extends StatelessWidget {
     required this.onCreateNgl,
     this.isLoading = false,
   });
+
+  @override
+  State<LinksScreen> createState() => _LinksScreenState();
+}
+
+class _LinksScreenState extends State<LinksScreen>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
 
   void _showToast(BuildContext context, String message) {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -64,9 +73,10 @@ class LinksScreen extends StatelessWidget {
 
   Future<void> _openEditDesign(BuildContext context, NglItem ngl) async {
     final controller = NglCreateController(
-      repository: repository,
-      imagePickerService: imagePickerService ?? DefaultImagePickerService(),
-      username: username,
+      repository: widget.repository,
+      imagePickerService:
+          widget.imagePickerService ?? DefaultImagePickerService(),
+      username: widget.username,
       mode: NglFormMode.editDesign,
       editingNgl: ngl,
     );
@@ -85,9 +95,10 @@ class LinksScreen extends StatelessWidget {
 
   Future<void> _openEditLink(BuildContext context, NglItem ngl) async {
     final controller = NglCreateController(
-      repository: repository,
-      imagePickerService: imagePickerService ?? DefaultImagePickerService(),
-      username: username,
+      repository: widget.repository,
+      imagePickerService:
+          widget.imagePickerService ?? DefaultImagePickerService(),
+      username: widget.username,
       mode: NglFormMode.editLink,
       editingNgl: ngl,
     );
@@ -105,8 +116,8 @@ class LinksScreen extends StatelessWidget {
   }
 
   MessageRepository get _msgRepo {
-    if (messageRepository != null) return messageRepository!;
-    final repo = repository;
+    if (widget.messageRepository != null) return widget.messageRepository!;
+    final repo = widget.repository;
     if (repo is MockNglRepository) {
       return repo.defaultMessageRepository;
     }
@@ -115,6 +126,7 @@ class LinksScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final size = MediaQuery.sizeOf(context);
     final double screenWidth = size.width;
     final double compositionWidth = screenWidth > 430.0 ? 430.0 : screenWidth;
@@ -149,10 +161,10 @@ class LinksScreen extends StatelessWidget {
                 SafeArea(
                   bottom: false,
                   child: ListenableBuilder(
-                    listenable: Listenable.merge([repository, _msgRepo]),
+                    listenable: Listenable.merge([widget.repository, _msgRepo]),
                     builder: (context, _) {
-                      final items = repository.ngls;
-                      final activeCount = repository.activeNglCount;
+                      final items = widget.repository.ngls;
+                      final activeCount = widget.repository.activeNglCount;
                       final msgRepo = _msgRepo;
 
                       return Column(
@@ -218,7 +230,7 @@ class LinksScreen extends StatelessWidget {
                                   ),
                                 ),
                                 const SizedBox(width: 8),
-                                _NewLinkButton(onTap: onCreateNgl),
+                                _NewLinkButton(onTap: widget.onCreateNgl),
                               ],
                             ),
                           ),
@@ -241,7 +253,7 @@ class LinksScreen extends StatelessWidget {
 
                           // Body
                           Expanded(
-                            child: isLoading
+                            child: widget.isLoading
                                 ? _buildLoadingState()
                                 : items.isEmpty
                                     ? _buildEmptyState()
@@ -266,16 +278,19 @@ class LinksScreen extends StatelessWidget {
                                                 msgRepo.messageCountForNgl(ngl.id),
                                             newMessageCount:
                                                 msgRepo.unreadCountForNgl(ngl.id),
-                                            onToggleActive: () =>
-                                                repository.toggleActive(ngl.id),
+                                            onToggleActive: () => widget
+                                                .repository
+                                                .toggleActive(ngl.id),
                                             onEditDesign: () =>
                                                 _openEditDesign(context, ngl),
                                             onEditLink: () =>
                                                 _openEditLink(context, ngl),
-                                            onShareRecorded: () =>
-                                                repository.recordShare(ngl.id),
-                                            onSoftDelete: () =>
-                                                repository.softDelete(ngl.id),
+                                            onShareRecorded: () => widget
+                                                .repository
+                                                .recordShare(ngl.id),
+                                            onSoftDelete: () => widget
+                                                .repository
+                                                .softDelete(ngl.id),
                                           );
                                         },
                                       ),
@@ -362,7 +377,7 @@ class LinksScreen extends StatelessWidget {
               ),
               const SizedBox(height: 18),
               GestureDetector(
-                onTap: onCreateNgl,
+                onTap: widget.onCreateNgl,
                 child: Container(
                   height: 46,
                   padding: const EdgeInsets.symmetric(horizontal: 22),

@@ -121,13 +121,11 @@ void main() {
         await tester.pump();
 
         await tester.tap(find.text('Link'));
-        await tester.pump();
+        await tester.pumpAndSettle();
 
-        final indexedStack = tester.widget<IndexedStack>(
-          find.byType(IndexedStack),
-        );
+        final pageView = tester.widget<PageView>(find.byType(PageView));
 
-        expect(indexedStack.index, 1);
+        expect(pageView.controller?.page?.round(), 1);
         expect(find.byType(LinksScreen), findsOneWidget);
         expect(find.byType(BuatNglScreen), findsNothing);
         expect(find.text('Daftar Link (Sementara)'), findsNothing);
@@ -262,11 +260,9 @@ void main() {
         await tester.tap(find.text('Simpan NGL'));
         await tester.pumpAndSettle();
 
-        final indexedStack = tester.widget<IndexedStack>(
-          find.byType(IndexedStack),
-        );
+        final pageView = tester.widget<PageView>(find.byType(PageView));
 
-        expect(indexedStack.index, 1);
+        expect(pageView.controller?.page?.round(), 1);
 
         expect(
           find.descendant(
@@ -306,9 +302,12 @@ void main() {
         // Pindah ke tab Beranda -> NGL aktif = N+1,
         // Link kamu posisi 1 = NGL baru, total pesan tetap
         await tester.tap(find.text('Beranda'));
-        await tester.pump();
+        await tester.pumpAndSettle();
 
-        expect(tester.widget<IndexedStack>(find.byType(IndexedStack)).index, 0);
+        expect(
+          tester.widget<PageView>(find.byType(PageView)).controller?.page?.round(),
+          0,
+        );
 
         expect(
           find.descendant(
@@ -382,7 +381,7 @@ void main() {
 
         // Cek Home angka berkurang menjadi 2
         await tester.tap(find.text('Beranda'));
-        await tester.pump();
+        await tester.pumpAndSettle();
 
         expect(
           find.descendant(of: homeFinder, matching: find.text('2')),
@@ -391,7 +390,7 @@ void main() {
 
         // Kembali ke Link dan hapus NGL kedua ("fess angkatan" yang masih aktif)
         await tester.tap(find.text('Link'));
-        await tester.pump();
+        await tester.pumpAndSettle();
 
         await tester.tap(find.bySemanticsLabel('Opsi fess angkatan'));
         await tester.pumpAndSettle();
@@ -420,7 +419,7 @@ void main() {
 
         // Cek Home: NGL aktif = 1, total pesan tetap sama
         await tester.tap(find.text('Beranda'));
-        await tester.pump();
+        await tester.pumpAndSettle();
 
         expect(
           find.descendant(of: homeFinder, matching: find.text('1')),
