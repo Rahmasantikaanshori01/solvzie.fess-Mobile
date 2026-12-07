@@ -1,15 +1,26 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:mobile/core/network/api_client.dart';
 import 'package:mobile/features/profile/repository/account_repository.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+const String kCachedAccountPrefKey = 'solvzie_cached_account_v1';
 
 class ApiAccountRepository extends AccountRepository {
   final ApiClient _client;
+  SharedPreferences? _prefs;
 
   AccountData? _currentAccount;
   bool _notifyNewMessage = true;
+  bool _disposed = false;
 
-  ApiAccountRepository({required ApiClient client}) : _client = client;
+  ApiAccountRepository({
+    required ApiClient client,
+    SharedPreferences? preferences,
+  })  : _client = client,
+        _prefs = preferences;
 
   static const AccountData _guestFallback = AccountData(
     id: '',
@@ -17,6 +28,79 @@ class ApiAccountRepository extends AccountRepository {
     email: '',
     passwordHash: '',
   );
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  void _safeNotify() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
+  Future<SharedPreferences?> _getPrefs() async {
+    try {
+      _prefs ??= await SharedPreferences.getInstance();
+      return _prefs;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _saveCachedAccount(Map<String, dynamic> json) async {
+    final prefs = await _getPrefs();
+    if (prefs == null) return;
+    try {
+      await prefs.setString(kCachedAccountPrefKey, jsonEncode(json));
+    } catch (_) {}
+  }
+
+  Future<bool> _restoreCachedAccount() async {
+    final prefs = await _getPrefs();
+    if (prefs != null) {
+      try {
+        final raw = prefs.getString(kCachedAccountPrefKey);
+        if (raw != null && raw.isNotEmpty) {
+          final decoded = jsonDecode(raw);
+          if (decoded is Map<String, dynamic>) {
+            _applyServerUser(decoded, persistCache: false);
+            return true;
+          }
+        }
+      } catch (_) {}
+    }
+
+    // Even if cache is missing, a valid token exists in secure storage,
+    // so keep the user signed in until the server explicitly rejects (401/403).
+    _currentAccount ??= const AccountData(
+      id: '',
+      username: 'solvera',
+      email: '',
+      passwordHash: '',
+    );
+    _safeNotify();
+    return true;
+  }
+
+  Future<void> _clearCachedAccount() async {
+    final prefs = await _getPrefs();
+    if (prefs == null) return;
+    try {
+      await prefs.remove(kCachedAccountPrefKey);
+    } catch (_) {}
+  }
+
+  /// Clears local in-memory and cached account state when the server
+  /// invalidates the session (e.g. HTTP 401).
+  Future<void> clearLocalSession() async {
+    await _clearCachedAccount();
+    _currentAccount = null;
+    _notifyNewMessage = true;
+    _safeNotify();
+  }
 
   @override
   bool get isRemote => true;
@@ -37,8 +121,9 @@ class ApiAccountRepository extends AccountRepository {
   Future<bool> restoreSession() async {
     final token = await _client.loadSavedToken();
     if (token == null || token.isEmpty) {
+      await _clearCachedAccount();
       _currentAccount = null;
-      notifyListeners();
+      _safeNotify();
       return false;
     }
 
@@ -49,16 +134,19 @@ class ApiAccountRepository extends AccountRepository {
         _applyServerUser(data);
         return true;
       }
-      return false;
+      return await _restoreCachedAccount();
     } on ApiException catch (e) {
       if (e.statusCode == 401 || e.statusCode == 403) {
         await _client.clearToken();
+        await _clearCachedAccount();
         _currentAccount = null;
-        notifyListeners();
+        _safeNotify();
+        return false;
       }
-      return false;
+      // Network/timeout/5xx error: keep session alive using cached profile.
+      return await _restoreCachedAccount();
     } catch (_) {
-      return false;
+      return await _restoreCachedAccount();
     }
   }
 
@@ -301,9 +389,10 @@ class ApiAccountRepository extends AccountRepository {
       // Clear local session even if device is offline during logout.
     } finally {
       await _client.clearToken();
+      await _clearCachedAccount();
       _currentAccount = null;
       _notifyNewMessage = true;
-      notifyListeners();
+      _safeNotify();
     }
   }
 
@@ -311,6 +400,7 @@ class ApiAccountRepository extends AccountRepository {
     Map<String, dynamic> json, {
     String? localAvatarPath,
     bool forceClearLocalPath = false,
+    bool persistCache = true,
   }) {
     final avatarUrl = json['avatar_url']?.toString();
     final existingPath = forceClearLocalPath
@@ -331,7 +421,10 @@ class ApiAccountRepository extends AccountRepository {
     if (json['notify_new_message'] is bool) {
       _notifyNewMessage = json['notify_new_message'] as bool;
     }
-    notifyListeners();
+    if (persistCache) {
+      unawaited(_saveCachedAccount(json));
+    }
+    _safeNotify();
   }
 
   static String _inferMime(String fileName) {

@@ -50,6 +50,8 @@ class _MyAppState extends State<MyApp> {
     _apiClient.onSessionExpired = () {
       _nglRepository.clearSessionCache();
       _messageRepository.clearSessionCache();
+      _accountRepository.clearLocalSession();
+      if (!mounted) return;
       _navigatorKey.currentState?.pushAndRemoveUntil(
         _fadeRoute(builder: (_) => _buildLoginScreen()),
         (route) => false,
@@ -118,6 +120,7 @@ class _MyAppState extends State<MyApp> {
 
   Future<void> _handleSplashFinished() async {
     final restored = await _sessionFuture;
+    if (!mounted) return;
     final nav = _navigatorKey.currentState;
     if (nav == null) return;
 

@@ -1,14 +1,67 @@
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:mobile/core/config/app_config.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const String kAuthTokenPrefKey = 'solvzie_auth_token_v1';
+
+/// Abstraction for persisting the auth token securely.
+abstract class TokenStorage {
+  Future<String?> readToken();
+  Future<void> writeToken(String token);
+  Future<void> deleteToken();
+}
+
+/// Default [TokenStorage] backed by [FlutterSecureStorage].
+class SecureTokenStorage implements TokenStorage {
+  final FlutterSecureStorage _storage;
+
+  const SecureTokenStorage({FlutterSecureStorage? storage})
+      : _storage = storage ?? const FlutterSecureStorage();
+
+  @override
+  Future<String?> readToken() async {
+    try {
+      final value = await _storage.read(key: kAuthTokenPrefKey);
+      if (value == null || value.isEmpty) return null;
+      return value;
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> writeToken(String token) async {
+    try {
+      await _storage.write(key: kAuthTokenPrefKey, value: token);
+    } on PlatformException {
+      // Ignore secure storage write failure to avoid crashing UI.
+    } on MissingPluginException {
+      // Ignore in unit test environments without plugin bindings.
+    } catch (_) {}
+  }
+
+  @override
+  Future<void> deleteToken() async {
+    try {
+      await _storage.delete(key: kAuthTokenPrefKey);
+    } on PlatformException {
+      // Ignore secure storage delete failure.
+    } on MissingPluginException {
+      // Ignore in unit test environments without plugin bindings.
+    } catch (_) {}
+  }
+}
 
 class ApiException implements Exception {
   final int statusCode;
@@ -196,6 +249,7 @@ class HttpApiTransport implements ApiTransport {
 class ApiClient {
   final String baseUrl;
   final ApiTransport _transport;
+  final TokenStorage _tokenStorage;
 
   SharedPreferences? _prefs;
   String? _token;
@@ -205,10 +259,12 @@ class ApiClient {
   ApiClient({
     String? baseUrl,
     ApiTransport? transport,
+    TokenStorage? tokenStorage,
     SharedPreferences? preferences,
   })  : baseUrl =
             (baseUrl ?? AppConfig.apiBaseUrl).replaceAll(RegExp(r'/+$'), ''),
         _transport = transport ?? HttpApiTransport(),
+        _tokenStorage = tokenStorage ?? const SecureTokenStorage(),
         _prefs = preferences;
 
   String? get token => _token;
@@ -223,11 +279,23 @@ class ApiClient {
   Future<String?> loadSavedToken() async {
     if (_token != null && _token!.isNotEmpty) return _token;
 
-    final prefs = await _getPrefs();
-    final saved = prefs.getString(kAuthTokenPrefKey);
+    final secureToken = await _tokenStorage.readToken();
+    if (secureToken != null && secureToken.isNotEmpty) {
+      _token = secureToken;
+      return _token;
+    }
 
-    if (saved != null && saved.isNotEmpty) {
-      _token = saved;
+    // Migrate legacy token stored in SharedPreferences, if present.
+    try {
+      final prefs = await _getPrefs();
+      final legacy = prefs.getString(kAuthTokenPrefKey);
+      if (legacy != null && legacy.isNotEmpty) {
+        _token = legacy;
+        await _tokenStorage.writeToken(legacy);
+        await prefs.remove(kAuthTokenPrefKey);
+      }
+    } catch (_) {
+      // Ignore storage read errors during migration.
     }
 
     return _token;
@@ -239,20 +307,30 @@ class ApiClient {
   }) async {
     _token = token;
 
-    final prefs = await _getPrefs();
-
     if (persist) {
-      await prefs.setString(kAuthTokenPrefKey, token);
+      await _tokenStorage.writeToken(token);
     } else {
-      await prefs.remove(kAuthTokenPrefKey);
+      await _tokenStorage.deleteToken();
     }
+
+    try {
+      final prefs = await _getPrefs();
+      if (prefs.containsKey(kAuthTokenPrefKey)) {
+        await prefs.remove(kAuthTokenPrefKey);
+      }
+    } catch (_) {}
   }
 
   Future<void> clearToken() async {
     _token = null;
+    await _tokenStorage.deleteToken();
 
-    final prefs = await _getPrefs();
-    await prefs.remove(kAuthTokenPrefKey);
+    try {
+      final prefs = await _getPrefs();
+      if (prefs.containsKey(kAuthTokenPrefKey)) {
+        await prefs.remove(kAuthTokenPrefKey);
+      }
+    } catch (_) {}
   }
 
   Map<String, String> _buildHeaders() {

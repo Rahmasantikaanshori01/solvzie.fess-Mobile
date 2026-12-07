@@ -8,6 +8,23 @@ import 'package:mobile/features/ngl_create/repository/api_ngl_repository.dart';
 import 'package:mobile/features/profile/repository/api_account_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+class _InMemoryTokenStorage implements TokenStorage {
+  String? value;
+
+  @override
+  Future<String?> readToken() async => value;
+
+  @override
+  Future<void> writeToken(String token) async {
+    value = token;
+  }
+
+  @override
+  Future<void> deleteToken() async {
+    value = null;
+  }
+}
+
 class _FakeApiTransport implements ApiTransport {
   final List<({String method, String url, Map<String, String> headers, Map<String, dynamic>? body})> jsonCalls = [];
   final List<({String method, String url, Map<String, String> headers, Map<String, String> fields, List<MultipartFilePayload> files})> multipartCalls = [];
@@ -82,12 +99,14 @@ void main() {
   test('ApiAccountRepository registers, persists token, restores session, and logs out cleanly', () async {
     final transport = _FakeApiTransport();
     final prefs = await SharedPreferences.getInstance();
+    final tokenStorage = _InMemoryTokenStorage();
     final client = ApiClient(
       baseUrl: 'http://localhost:8000',
       transport: transport,
+      tokenStorage: tokenStorage,
       preferences: prefs,
     );
-    final repo = ApiAccountRepository(client: client);
+    final repo = ApiAccountRepository(client: client, preferences: prefs);
 
     transport.stub('POST /api/v1/auth/register', () {
       return const ApiResponse(
@@ -117,9 +136,9 @@ void main() {
 
     expect(repo.isSignedIn, isTrue);
     expect(repo.account.username, 'kelas12');
-    expect(prefs.getString(kAuthTokenPrefKey), 'token-device-a');
+    expect(tokenStorage.value, 'token-device-a');
 
-    // Simulate app restart with fresh ApiClient/ApiAccountRepository reading SharedPreferences
+    // Simulate app restart with fresh ApiClient/ApiAccountRepository reading secure storage
     final transport2 = _FakeApiTransport();
     transport2.stub('GET /api/v1/auth/me', () {
       return const ApiResponse(
@@ -138,9 +157,10 @@ void main() {
     final client2 = ApiClient(
       baseUrl: 'http://localhost:8000',
       transport: transport2,
+      tokenStorage: tokenStorage,
       preferences: prefs,
     );
-    final repo2 = ApiAccountRepository(client: client2);
+    final repo2 = ApiAccountRepository(client: client2, preferences: prefs);
 
     final restored = await repo2.restoreSession();
     expect(restored, isTrue);
@@ -158,7 +178,57 @@ void main() {
     });
     await repo2.signOut();
     expect(repo2.isSignedIn, isFalse);
-    expect(prefs.getString(kAuthTokenPrefKey), isNull);
+    expect(tokenStorage.value, isNull);
+  });
+
+  test('ApiAccountRepository keeps session alive offline using cached profile when token exists', () async {
+    final prefs = await SharedPreferences.getInstance();
+    final tokenStorage = _InMemoryTokenStorage()..value = 'persisted-token';
+
+    // First session online caches user info.
+    final onlineTransport = _FakeApiTransport();
+    onlineTransport.stub('GET /api/v1/auth/me', () {
+      return const ApiResponse(
+        statusCode: 200,
+        body: {
+          'data': {
+            'id': 7,
+            'username': 'budi',
+            'email': 'budi@solvzie.fess',
+            'notify_new_message': true,
+          },
+        },
+      );
+    });
+    final onlineRepo = ApiAccountRepository(
+      client: ApiClient(
+        baseUrl: 'http://localhost:8000',
+        transport: onlineTransport,
+        tokenStorage: tokenStorage,
+        preferences: prefs,
+      ),
+      preferences: prefs,
+    );
+    expect(await onlineRepo.restoreSession(), isTrue);
+
+    // Second launch when server returns 503 (offline/server down) still restores session.
+    final offlineTransport = _FakeApiTransport();
+    offlineTransport.stub('GET /api/v1/auth/me', () {
+      return const ApiResponse(statusCode: 503, body: {'message': 'Service unavailable'});
+    });
+    final offlineRepo = ApiAccountRepository(
+      client: ApiClient(
+        baseUrl: 'http://localhost:8000',
+        transport: offlineTransport,
+        tokenStorage: tokenStorage,
+        preferences: prefs,
+      ),
+      preferences: prefs,
+    );
+    expect(await offlineRepo.restoreSession(), isTrue);
+    expect(offlineRepo.isSignedIn, isTrue);
+    expect(offlineRepo.account.username, 'budi');
+    expect(tokenStorage.value, 'persisted-token');
   });
 
   test('ApiNglRepository & ApiMessageRepository sync NGL creation, messages, story publish, and archive', () async {
