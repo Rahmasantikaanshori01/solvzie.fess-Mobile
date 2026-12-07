@@ -1,8 +1,10 @@
+
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 import 'package:mobile/core/config/app_config.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -39,10 +41,12 @@ class ApiResponse {
   });
 
   dynamic get data => body['data'];
+
   Map<String, dynamic> get meta =>
       body['meta'] is Map<String, dynamic>
           ? body['meta'] as Map<String, dynamic>
           : const {};
+
   String get message => body['message']?.toString() ?? '';
 }
 
@@ -80,11 +84,10 @@ abstract class ApiTransport {
 }
 
 class HttpApiTransport implements ApiTransport {
-  final HttpClient _httpClient;
+  final http.Client _client;
 
-  HttpApiTransport({HttpClient? httpClient})
-      : _httpClient = httpClient ?? HttpClient()
-          ..connectionTimeout = const Duration(seconds: 15);
+  HttpApiTransport({http.Client? client})
+      : _client = client ?? http.Client();
 
   @override
   Future<ApiResponse> sendJson({
@@ -93,25 +96,23 @@ class HttpApiTransport implements ApiTransport {
     required Map<String, String> headers,
     Map<String, dynamic>? body,
   }) async {
-    final uri = Uri.parse(url);
-    final req = await _httpClient
-        .openUrl(method, uri)
-        .timeout(const Duration(seconds: 20));
+    final request = http.Request(method, Uri.parse(url));
 
-    headers.forEach((key, value) {
-      req.headers.set(key, value);
-    });
+    request.headers.addAll(headers);
 
     if (body != null) {
-      final encoded = utf8.encode(jsonEncode(body));
-      req.headers.contentType = ContentType.json;
-      req.contentLength = encoded.length;
-      req.add(encoded);
+      request.headers['Content-Type'] = 'application/json';
+      request.body = jsonEncode(body);
     }
 
-    final res = await req.close().timeout(const Duration(seconds: 20));
-    final text = await utf8.decodeStream(res);
-    return _parseResponse(res.statusCode, text);
+    final streamedResponse = await _client
+        .send(request)
+        .timeout(const Duration(seconds: 20));
+
+    final response = await http.Response.fromStream(streamedResponse)
+        .timeout(const Duration(seconds: 20));
+
+    return _parseResponse(response.statusCode, response.body);
   }
 
   @override
@@ -122,69 +123,49 @@ class HttpApiTransport implements ApiTransport {
     required Map<String, String> fields,
     required List<MultipartFilePayload> files,
   }) async {
-    final uri = Uri.parse(url);
-    final boundary = '----solvzie${DateTime.now().microsecondsSinceEpoch}';
-    final bytesBuilder = BytesBuilder();
+    final request = http.MultipartRequest(method, Uri.parse(url));
 
-    fields.forEach((key, value) {
-      bytesBuilder.add(utf8.encode('--$boundary\r\n'));
-      bytesBuilder.add(
-        utf8.encode('Content-Disposition: form-data; name="$key"\r\n\r\n'),
-      );
-      bytesBuilder.add(utf8.encode('$value\r\n'));
-    });
+    request.headers.addAll(headers);
+    request.fields.addAll(fields);
 
     for (final file in files) {
-      bytesBuilder.add(utf8.encode('--$boundary\r\n'));
-      bytesBuilder.add(
-        utf8.encode(
-          'Content-Disposition: form-data; name="${file.field}"; filename="${file.fileName}"\r\n',
+      request.files.add(
+        http.MultipartFile.fromBytes(
+          file.field,
+          file.bytes,
+          filename: file.fileName,
+          contentType: MediaType.parse(file.contentType),
         ),
       );
-      bytesBuilder.add(utf8.encode('Content-Type: ${file.contentType}\r\n\r\n'));
-      bytesBuilder.add(file.bytes);
-      bytesBuilder.add(utf8.encode('\r\n'));
     }
 
-    bytesBuilder.add(utf8.encode('--$boundary--\r\n'));
-    final payload = bytesBuilder.toBytes();
-
-    final req = await _httpClient
-        .openUrl(method, uri)
+    final streamedResponse = await _client
+        .send(request)
         .timeout(const Duration(seconds: 30));
 
-    headers.forEach((key, value) {
-      req.headers.set(key, value);
-    });
-    req.headers.set(
-      HttpHeaders.contentTypeHeader,
-      'multipart/form-data; boundary=$boundary',
-    );
-    req.contentLength = payload.length;
-    req.add(payload);
+    final response = await http.Response.fromStream(streamedResponse)
+        .timeout(const Duration(seconds: 30));
 
-    final res = await req.close().timeout(const Duration(seconds: 30));
-    final text = await utf8.decodeStream(res);
-    return _parseResponse(res.statusCode, text);
+    return _parseResponse(response.statusCode, response.body);
   }
 
   @override
   Future<Uint8List?> downloadBytes(String url) async {
     try {
-      final uri = Uri.parse(url);
-      final req = await _httpClient
-          .getUrl(uri)
+      final request = http.Request('GET', Uri.parse(url));
+
+      final streamedResponse = await _client
+          .send(request)
           .timeout(const Duration(seconds: 15));
-      final res = await req.close().timeout(const Duration(seconds: 20));
-      if (res.statusCode < 200 || res.statusCode >= 300) {
+
+      final response = await http.Response.fromStream(streamedResponse)
+          .timeout(const Duration(seconds: 20));
+
+      if (response.statusCode < 200 || response.statusCode >= 300) {
         return null;
       }
-      final builder = BytesBuilder(copy: false);
-      await for (final chunk in res) {
-        builder.add(chunk);
-      }
-      final bytes = builder.takeBytes();
-      return bytes.isEmpty ? null : bytes;
+
+      return response.bodyBytes.isEmpty ? null : response.bodyBytes;
     } catch (_) {
       return null;
     }
@@ -192,9 +173,11 @@ class HttpApiTransport implements ApiTransport {
 
   ApiResponse _parseResponse(int statusCode, String text) {
     Map<String, dynamic> decoded = const {};
+
     if (text.trim().isNotEmpty) {
       try {
         final raw = jsonDecode(text);
+
         if (raw is Map<String, dynamic>) {
           decoded = raw;
         }
@@ -202,26 +185,34 @@ class HttpApiTransport implements ApiTransport {
         decoded = {'message': text};
       }
     }
-    return ApiResponse(statusCode: statusCode, body: decoded);
+
+    return ApiResponse(
+      statusCode: statusCode,
+      body: decoded,
+    );
   }
 }
 
 class ApiClient {
   final String baseUrl;
   final ApiTransport _transport;
+
   SharedPreferences? _prefs;
   String? _token;
+
   VoidCallback? onSessionExpired;
 
   ApiClient({
     String? baseUrl,
     ApiTransport? transport,
     SharedPreferences? preferences,
-  })  : baseUrl = (baseUrl ?? AppConfig.apiBaseUrl).replaceAll(RegExp(r'/+$'), ''),
+  })  : baseUrl =
+            (baseUrl ?? AppConfig.apiBaseUrl).replaceAll(RegExp(r'/+$'), ''),
         _transport = transport ?? HttpApiTransport(),
         _prefs = preferences;
 
   String? get token => _token;
+
   bool get hasToken => _token != null && _token!.isNotEmpty;
 
   Future<SharedPreferences> _getPrefs() async {
@@ -231,17 +222,25 @@ class ApiClient {
 
   Future<String?> loadSavedToken() async {
     if (_token != null && _token!.isNotEmpty) return _token;
+
     final prefs = await _getPrefs();
     final saved = prefs.getString(kAuthTokenPrefKey);
+
     if (saved != null && saved.isNotEmpty) {
       _token = saved;
     }
+
     return _token;
   }
 
-  Future<void> setToken(String token, {required bool persist}) async {
+  Future<void> setToken(
+    String token, {
+    required bool persist,
+  }) async {
     _token = token;
+
     final prefs = await _getPrefs();
+
     if (persist) {
       await prefs.setString(kAuthTokenPrefKey, token);
     } else {
@@ -251,6 +250,7 @@ class ApiClient {
 
   Future<void> clearToken() async {
     _token = null;
+
     final prefs = await _getPrefs();
     await prefs.remove(kAuthTokenPrefKey);
   }
@@ -258,7 +258,8 @@ class ApiClient {
   Map<String, String> _buildHeaders() {
     return <String, String>{
       'Accept': 'application/json',
-      if (_token != null && _token!.isNotEmpty) 'Authorization': 'Bearer $_token',
+      if (_token != null && _token!.isNotEmpty)
+        'Authorization': 'Bearer $_token',
     };
   }
 
@@ -269,10 +270,16 @@ class ApiClient {
 
   Future<ApiResponse> get(String path) => _request('GET', path);
 
-  Future<ApiResponse> post(String path, {Map<String, dynamic>? body}) =>
+  Future<ApiResponse> post(
+    String path, {
+    Map<String, dynamic>? body,
+  }) =>
       _request('POST', path, body: body);
 
-  Future<ApiResponse> patch(String path, {Map<String, dynamic>? body}) =>
+  Future<ApiResponse> patch(
+    String path, {
+    Map<String, dynamic>? body,
+  }) =>
       _request('PATCH', path, body: body);
 
   Future<ApiResponse> delete(String path) => _request('DELETE', path);
@@ -284,6 +291,7 @@ class ApiClient {
     List<MultipartFilePayload> files = const [],
   }) async {
     await loadSavedToken();
+
     try {
       final res = await _transport.sendMultipart(
         method: method,
@@ -292,7 +300,8 @@ class ApiClient {
         fields: fields,
         files: files,
       );
-      return _handleResponse(res);
+
+      return await _handleResponse(res);
     } on ApiException {
       rethrow;
     } on TimeoutException {
@@ -300,7 +309,7 @@ class ApiClient {
         statusCode: 408,
         message: 'Koneksi ke server timeout. Coba lagi sebentar.',
       );
-    } on SocketException {
+    } on http.ClientException {
       throw const ApiException(
         statusCode: 0,
         message: 'Tidak dapat terhubung ke server. Periksa koneksi jaringanmu.',
@@ -315,7 +324,9 @@ class ApiClient {
 
   Future<Uint8List?> downloadBytes(String url) async {
     if (url.trim().isEmpty) return null;
+
     final resolved = url.startsWith('http') ? url : _resolveUrl(url);
+
     return _transport.downloadBytes(resolved);
   }
 
@@ -325,6 +336,7 @@ class ApiClient {
     Map<String, dynamic>? body,
   }) async {
     await loadSavedToken();
+
     try {
       final res = await _transport.sendJson(
         method: method,
@@ -332,7 +344,8 @@ class ApiClient {
         headers: _buildHeaders(),
         body: body,
       );
-      return _handleResponse(res);
+
+      return await _handleResponse(res);
     } on ApiException {
       rethrow;
     } on TimeoutException {
@@ -340,7 +353,7 @@ class ApiClient {
         statusCode: 408,
         message: 'Koneksi ke server timeout. Coba lagi sebentar.',
       );
-    } on SocketException {
+    } on http.ClientException {
       throw const ApiException(
         statusCode: 0,
         message: 'Tidak dapat terhubung ke server. Periksa koneksi jaringanmu.',
@@ -364,7 +377,9 @@ class ApiClient {
     }
 
     final parsedErrors = <String, List<String>>{};
+
     final rawErrors = res.body['errors'];
+
     if (rawErrors is Map<String, dynamic>) {
       rawErrors.forEach((key, value) {
         if (value is List) {
@@ -376,9 +391,11 @@ class ApiClient {
     }
 
     String msg = res.body['message']?.toString().trim() ?? '';
+
     if (msg.isEmpty && parsedErrors.isNotEmpty) {
       msg = parsedErrors.values.first.first;
     }
+
     if (msg.isEmpty) {
       msg = 'Permintaan gagal (${res.statusCode}).';
     }
