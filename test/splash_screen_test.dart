@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/features/splash/splash_screen.dart';
+import 'package:mobile/features/splash/widgets/laptop_widget.dart';
+import 'package:mobile/features/splash/widgets/wordmark_widget.dart';
 
 void main() {
   group('SplashScreen Tests', () {
@@ -213,6 +215,88 @@ void main() {
 
       // Complete splash
       await tester.pump(const Duration(seconds: 6));
+    });
+
+    testWidgets('10. Wordmark stays centered inside laptop screen bounds without overlapping keyboard',
+        (WidgetTester tester) async {
+      final viewports = <Size>[
+        const Size(360, 640),
+        const Size(390, 844),
+        const Size(430, 932),
+        const Size(800, 1280),
+      ];
+
+      for (final viewport in viewports) {
+        tester.view.physicalSize = viewport;
+        tester.view.devicePixelRatio = 1.0;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: SplashScreen(
+              onFinished: () {},
+            ),
+          ),
+        );
+
+        // Advance past letter pop animations so full wordmark is visible.
+        await tester.pump(const Duration(milliseconds: 3000));
+        expect(tester.takeException(), isNull);
+
+        final laptopFinder = find.byType(LaptopWidget);
+        final wordmarkFinder = find.byType(WordmarkWidget);
+        expect(laptopFinder, findsOneWidget);
+        expect(wordmarkFinder, findsOneWidget);
+
+        final laptopWidget = tester.widget<LaptopWidget>(laptopFinder);
+        final laptopRect = tester.getRect(laptopFinder);
+        final wordmarkRect = tester.getRect(wordmarkFinder);
+
+        final double scale = laptopWidget.scale;
+        final double screenHeight =
+            (laptopWidget.isSmallHeight ? 155.0 : 210.0) * scale;
+        final Rect innerScreenRect = Rect.fromLTRB(
+          laptopRect.left + 12.0 * scale,
+          laptopRect.top + 12.0 * scale,
+          laptopRect.right - 12.0 * scale,
+          laptopRect.top + screenHeight - 17.0 * scale,
+        );
+
+        expect(
+          wordmarkRect.left,
+          greaterThan(innerScreenRect.left),
+          reason: 'Wordmark left should be inside bezel on $viewport',
+        );
+        expect(
+          wordmarkRect.right,
+          lessThan(innerScreenRect.right),
+          reason: 'Wordmark right should be inside bezel on $viewport',
+        );
+        expect(
+          wordmarkRect.top,
+          greaterThan(innerScreenRect.top),
+          reason: 'Wordmark top should be inside bezel on $viewport',
+        );
+        expect(
+          wordmarkRect.bottom,
+          lessThan(innerScreenRect.bottom),
+          reason: 'Wordmark bottom must stay above bottom bezel/keyboard on $viewport',
+        );
+        expect(
+          wordmarkRect.height,
+          greaterThanOrEqualTo(innerScreenRect.height * 0.55),
+          reason: 'Wordmark should occupy a dominant portion of laptop screen height on $viewport',
+        );
+        expect(
+          wordmarkRect.width,
+          greaterThanOrEqualTo(innerScreenRect.width * 0.85),
+          reason: 'Wordmark should dominantly fill laptop screen width on $viewport',
+        );
+
+        // Finish splash timers cleanly before next iteration.
+        await tester.pump(const Duration(seconds: 3));
+      }
+
+      tester.view.resetPhysicalSize();
     });
   });
 }

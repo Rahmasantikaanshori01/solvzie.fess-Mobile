@@ -220,15 +220,33 @@ class LaptopWidget extends StatelessWidget {
                 ),
               ),
 
-              // 3. 3D Wordmark overlay (sits over the screen, rotated -3deg)
+              // 3. 3D Wordmark overlay (centered strictly inside the inner laptop screen)
               Positioned(
-                top: (isSmallHeight ? 24.0 : 38.0) * scale,
-                left: -laptopWidth * 0.04,
-                right: -laptopWidth * 0.04,
-                child: WordmarkWidget(
-                  scale: scale,
-                  isSmallHeight: isSmallHeight,
-                  letterPopValues: letterPopValues,
+                top: 12.0 * scale,
+                left: 12.0 * scale,
+                right: 12.0 * scale,
+                height: math.max(0.0, screenHeight - (29.0 * scale)),
+                child: MediaQuery.withNoTextScaling(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: math.max(
+                        0.0,
+                        (laptopWidth - 24.0 * scale) * 0.032,
+                      ),
+                      vertical: math.max(
+                        0.0,
+                        (screenHeight - 29.0 * scale) * 0.045,
+                      ),
+                    ),
+                    child: Align(
+                      alignment: const Alignment(0.0, -0.04),
+                      child: WordmarkWidget(
+                        scale: scale,
+                        isSmallHeight: isSmallHeight,
+                        letterPopValues: letterPopValues,
+                      ),
+                    ),
+                  ),
                 ),
               ),
 

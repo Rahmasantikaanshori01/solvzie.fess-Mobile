@@ -33,9 +33,9 @@ class SplashTypography {
     fontSize: fontSize,
     // w700 = Bold. Fredoka-Bold.ttf is registered as weight 700.
     fontWeight: FontWeight.w700,
-    // Tight letter spacing matching Figma CSS -7px scaled to Flutter logical pixels.
-    letterSpacing: -6.5,
-    // height: null — use Fredoka's natural compact line-height.
+    // Proportional tight letter spacing matching Figma (-7px at ~80-96px).
+    letterSpacing: -fontSize * 0.075,
+    height: 0.84,
     color: SplashColors.mint,
   );
 
@@ -44,7 +44,8 @@ class SplashTypography {
     fontFamilyFallback: fontFallbackSans,
     fontSize: fontSize,
     fontWeight: FontWeight.w700,
-    letterSpacing: -6.5,
+    letterSpacing: -fontSize * 0.04,
+    height: 0.84,
     // Pink face colour for the selected letters (L and I in Figma).
     color: SplashColors.pinkLetter,
   );
@@ -54,7 +55,8 @@ class SplashTypography {
     fontFamilyFallback: fontFallbackSans,
     fontSize: fontSize,
     fontWeight: FontWeight.w700,
-    letterSpacing: -6.5,
+    letterSpacing: -fontSize * 0.075,
+    height: 0.82,
     color: SplashColors.mint,
   );
 
@@ -65,6 +67,7 @@ class SplashTypography {
     // Dot is bolder/heavier to look like a filled circle (Figma: pink accent dot).
     fontWeight: FontWeight.w700,
     letterSpacing: 0,
+    height: 0.82,
     color: SplashColors.pink,
   );
 
