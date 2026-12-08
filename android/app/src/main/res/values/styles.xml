@@ -5,6 +5,7 @@
         <!-- Show a splash screen on the activity. Automatically removed when
              the Flutter engine draws its first frame -->
         <item name="android:windowBackground">@drawable/launch_background</item>
+        <item name="android:windowDisablePreview">true</item>
         <!-- Make the status bar transparent to match Flutter's teal background -->
         <item name="android:statusBarColor">@android:color/transparent</item>
         <!-- Make the navigation bar match the brand color -->

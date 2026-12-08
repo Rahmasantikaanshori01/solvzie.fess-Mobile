@@ -32,8 +32,13 @@ class _SplashScreenState extends State<SplashScreen>
   bool _isReady = false;
   bool _finished = false;
   bool _initialized = false;
+  final Stopwatch _diagStopwatch = Stopwatch();
+  int _lastLoggedBucket = -1;
 
-  // Animations driven by _mainController (5200ms total)
+  static const int _totalDurationMs = 3000;
+  static const int _readyTimeMs = 2600;
+
+  // Animations driven by _mainController (3000ms total)
   late final Animation<double> _screenFlash;
   late final List<Animation<double>> _letterPops;
   late final Animation<double> _pillsLeftSlide;
@@ -41,12 +46,14 @@ class _SplashScreenState extends State<SplashScreen>
   late final Animation<double> _starPop;
   late final Animation<double> _fishProgress;
 
-  // Sticky note swing animation (-7deg to 4deg)
+  // Sticky note swing animation (-2deg to 9deg)
   late final Animation<double> _stickySwing;
 
   @override
   void initState() {
     super.initState();
+    _diagStopwatch.start();
+    debugPrint('[SplashDiag] t=0ms initState()');
 
     // 1. Swing controller (2.6s infinite alternate)
     _swingController = AnimationController(
@@ -63,13 +70,13 @@ class _SplashScreenState extends State<SplashScreen>
       ),
     );
 
-    // 2. Main timeline controller (5200ms total)
+    // 2. Main timeline controller (3000ms total)
     _mainController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 5200),
+      duration: const Duration(milliseconds: _totalDurationMs),
     );
 
-    // Screen flash: 50ms - 1000ms (0.0096 to 0.1923)
+    // Screen flash: 0ms - 450ms
     _screenFlash = TweenSequence<double>([
       TweenSequenceItem(
         tween: Tween<double>(begin: 1.0, end: 1.0),
@@ -86,7 +93,7 @@ class _SplashScreenState extends State<SplashScreen>
     ]).animate(
       CurvedAnimation(
         parent: _mainController,
-        curve: const Interval(0.0096, 0.1923, curve: Curves.easeOut),
+        curve: const Interval(0.0, 450.0 / _totalDurationMs, curve: Curves.easeOut),
       ),
     );
 
@@ -95,61 +102,100 @@ class _SplashScreenState extends State<SplashScreen>
     //   SOLVZIE = indices 0-6  (7 letters)
     //   .FESS   = indices 7-11 (dot + 4 letters)
     //
-    // Figma Make video (00:11+): letters pop in one by one left-to-right,
-    // starting around t=1000ms, staggered ~80ms apart.
-    // Curve: cubic-bezier(0.2, 1.6, 0.5, 1) — overshoot spring pop.
-    // Duration per letter: ~400ms.
+    // Letters pop in one by one left-to-right starting at 250ms,
+    // staggered 70ms apart (~350ms each), completing around 1370ms.
     const letterPopCurve = Cubic(0.2, 1.6, 0.5, 1.0);
     _letterPops = List.generate(12, (i) {
-      final double startMs = 1000.0 + (i * 80.0);
-      final double endMs = (startMs + 400.0).clamp(0.0, 5200.0);
+      final double startMs = 250.0 + (i * 70.0);
+      final double endMs =
+          (startMs + 350.0).clamp(0.0, _totalDurationMs.toDouble());
 
       return Tween<double>(begin: 0.0, end: 1.0).animate(
         CurvedAnimation(
           parent: _mainController,
           curve: Interval(
-            startMs / 5200.0,
-            endMs / 5200.0,
+            startMs / _totalDurationMs,
+            endMs / _totalDurationMs,
             curve: letterPopCurve,
           ),
         ),
       );
     });
 
-    // Pills slide in: 2100ms - 2500ms
+    // Pills slide in: 1100ms - 1560ms
     _pillsLeftSlide = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(
         parent: _mainController,
-        curve: const Interval(0.4038, 0.4808, curve: Curves.easeOutBack),
+        curve: const Interval(
+          1100.0 / _totalDurationMs,
+          1500.0 / _totalDurationMs,
+          curve: Curves.easeOutBack,
+        ),
       ),
     );
     _pillsRightSlide = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(
         parent: _mainController,
-        curve: const Interval(0.4231, 0.5000, curve: Curves.easeOutBack),
+        curve: const Interval(
+          1160.0 / _totalDurationMs,
+          1560.0 / _totalDurationMs,
+          curve: Curves.easeOutBack,
+        ),
       ),
     );
 
-    // Selected star pop: 2350ms - 2750ms
+    // Selected star pop: 1350ms - 1750ms
     _starPop = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(
         parent: _mainController,
-        curve: const Interval(0.4519, 0.5288, curve: letterPopCurve),
+        curve: const Interval(
+          1350.0 / _totalDurationMs,
+          1750.0 / _totalDurationMs,
+          curve: letterPopCurve,
+        ),
       ),
     );
 
-    // Fish progress linear: 2000ms to 4400ms (linear swim and water fill)
+    // Fish progress linear: starts empty at 0ms, reaches 1.0 at 2600ms
     _fishProgress = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(
         parent: _mainController,
-        curve: const Interval(0.3846, 0.8462, curve: Curves.linear),
+        curve: const Interval(
+          0.0,
+          _readyTimeMs / _totalDurationMs,
+          curve: Curves.linear,
+        ),
       ),
     );
+
+    _mainController.addListener(_logControllerProgress);
+    debugPrint(
+      '[SplashDiag] t=${_diagStopwatch.elapsedMilliseconds}ms '
+      'initState() done: main=${_mainController.value.toStringAsFixed(3)}, '
+      'fish=${_fishProgress.value.toStringAsFixed(3)}',
+    );
+  }
+
+  void _logControllerProgress() {
+    final double v = _mainController.value;
+    final int bucket = v >= 1.0 ? 5 : (v * 5).floor();
+    if (bucket != _lastLoggedBucket) {
+      _lastLoggedBucket = bucket;
+      debugPrint(
+        '[SplashDiag] t=${_diagStopwatch.elapsedMilliseconds}ms '
+        'progress: main=${v.toStringAsFixed(3)}, '
+        'fish=${_fishProgress.value.toStringAsFixed(3)}',
+      );
+    }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    debugPrint(
+      '[SplashDiag] t=${_diagStopwatch.elapsedMilliseconds}ms '
+      'didChangeDependencies() initialized=$_initialized',
+    );
 
     if (!_initialized) {
       _initialized = true;
@@ -160,6 +206,12 @@ class _SplashScreenState extends State<SplashScreen>
   void _startAnimations() {
     final bool disableAnimations =
         MediaQuery.of(context).disableAnimations;
+    debugPrint(
+      '[SplashDiag] t=${_diagStopwatch.elapsedMilliseconds}ms '
+      '_startAnimations() disableAnimations=$disableAnimations, '
+      'initialMain=${_mainController.value.toStringAsFixed(3)}, '
+      'initialFish=${_fishProgress.value.toStringAsFixed(3)}',
+    );
 
     if (disableAnimations) {
       // Tampilkan kondisi akhir tanpa menjalankan animasi.
@@ -175,12 +227,17 @@ class _SplashScreenState extends State<SplashScreen>
       return;
     }
 
-    // Perilaku normal: animasi berjalan selama 5,2 detik.
+    // Perilaku normal: animasi berjalan selama 3,0 detik.
     _swingController.repeat(reverse: true);
     _mainController.forward();
 
-    // Status becomes "Siap!" at 4.4 seconds
-    _readyTimer = Timer(const Duration(milliseconds: 4400), () {
+    // Status becomes "Siap!" at 2.6 seconds
+    _readyTimer = Timer(const Duration(milliseconds: _readyTimeMs), () {
+      debugPrint(
+        '[SplashDiag] t=${_diagStopwatch.elapsedMilliseconds}ms '
+        '_readyTimer fired (Siap!) main=${_mainController.value.toStringAsFixed(3)}, '
+        'fish=${_fishProgress.value.toStringAsFixed(3)}',
+      );
       if (mounted) {
         setState(() {
           _isReady = true;
@@ -188,13 +245,21 @@ class _SplashScreenState extends State<SplashScreen>
       }
     });
 
-    // onFinished called at 5.2 seconds
-    _doneTimer = Timer(const Duration(milliseconds: 5200), () {
+    // onFinished called at 3.0 seconds
+    _doneTimer = Timer(const Duration(milliseconds: _totalDurationMs), () {
+      debugPrint(
+        '[SplashDiag] t=${_diagStopwatch.elapsedMilliseconds}ms '
+        '_doneTimer fired',
+      );
       _finishOnce();
     });
   }
 
   void _finishOnce() {
+    debugPrint(
+      '[SplashDiag] t=${_diagStopwatch.elapsedMilliseconds}ms '
+      '_finishOnce() finished=$_finished mounted=$mounted',
+    );
     if (!_finished && mounted) {
       _finished = true;
       widget.onFinished();
@@ -203,6 +268,8 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   void dispose() {
+    _mainController.removeListener(_logControllerProgress);
+    _diagStopwatch.stop();
     _readyTimer?.cancel();
     _doneTimer?.cancel();
     _mainController.dispose();

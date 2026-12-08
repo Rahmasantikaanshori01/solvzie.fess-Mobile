@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Modify this file to customize your launch splash screen -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Solvzie.fess brand teal background instead of white/black -->
+    <!-- Solvzie.fess brand teal background without native logo -->
     <item android:drawable="@color/launch_background" />
 </layer-list>

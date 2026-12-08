@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/features/splash/splash_screen.dart';
+import 'package:mobile/features/splash/widgets/fish_progress_bar.dart';
 import 'package:mobile/features/splash/widgets/laptop_widget.dart';
 import 'package:mobile/features/splash/widgets/wordmark_widget.dart';
 
 void main() {
   group('SplashScreen Tests', () {
-    testWidgets('1. onFinished is called exactly once after 5.2 seconds',
+    testWidgets('1. onFinished is called exactly once after 3.0 seconds',
         (WidgetTester tester) async {
       int finishCount = 0;
 
@@ -21,12 +22,12 @@ void main() {
       // Initial state
       expect(finishCount, 0);
 
-      // Advance to 4.0s: not finished yet
-      await tester.pump(const Duration(milliseconds: 4000));
+      // Advance to 2.5s: not finished yet
+      await tester.pump(const Duration(milliseconds: 2500));
       expect(finishCount, 0);
 
-      // Advance past 5.2s (total 5.3s): should finish exactly once
-      await tester.pump(const Duration(milliseconds: 1300));
+      // Advance past 3.0s (total 3.1s): should finish exactly once
+      await tester.pump(const Duration(milliseconds: 600));
       expect(finishCount, 1);
 
       // Advance further: should not call onFinished again
@@ -34,7 +35,7 @@ void main() {
       expect(finishCount, 1);
     });
 
-    testWidgets('2. Tapping the screen before 5.2 seconds does NOT call onFinished',
+    testWidgets('2. Tapping the screen before 3.0 seconds does NOT call onFinished',
         (WidgetTester tester) async {
       int finishCount = 0;
 
@@ -56,7 +57,7 @@ void main() {
       expect(finishCount, 0);
     });
 
-    testWidgets('3. Status changes from "Memuat..." to "Siap!" at 4.4 seconds',
+    testWidgets('3. Status changes from "Memuat..." to "Siap!" at 2.6 seconds',
         (WidgetTester tester) async {
       await tester.pumpWidget(
         MaterialApp(
@@ -66,18 +67,18 @@ void main() {
         ),
       );
 
-      // At 2.0s: status is "Memuat..."
-      await tester.pump(const Duration(milliseconds: 2000));
+      // At 1.5s: status is "Memuat..."
+      await tester.pump(const Duration(milliseconds: 1500));
       expect(find.text('Memuat...'), findsOneWidget);
       expect(find.text('Siap!'), findsNothing);
 
-      // At 4.45s: status becomes "Siap!"
-      await tester.pump(const Duration(milliseconds: 2450));
+      // At 2.65s: status becomes "Siap!"
+      await tester.pump(const Duration(milliseconds: 1150));
       expect(find.text('Siap!'), findsOneWidget);
       expect(find.text('Memuat...'), findsNothing);
 
       // Complete the splash timer to clean up
-      await tester.pump(const Duration(milliseconds: 1000));
+      await tester.pump(const Duration(milliseconds: 500));
     });
 
     testWidgets('4. With disableAnimations active, onFinished is called after 2 seconds',
@@ -297,6 +298,45 @@ void main() {
       }
 
       tester.view.resetPhysicalSize();
+    });
+
+    testWidgets('11. FishProgressBar starts at 0.0 and fills smoothly to 1.0 within 3 seconds',
+        (WidgetTester tester) async {
+      int finishCount = 0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SplashScreen(
+            onFinished: () => finishCount++,
+          ),
+        ),
+      );
+
+      // At t = 0: progress bar starts empty (0.0) and shows "Memuat..."
+      final initialBar =
+          tester.widget<FishProgressBar>(find.byType(FishProgressBar));
+      expect(initialBar.progress, 0.0);
+      expect(find.text('Memuat...'), findsOneWidget);
+
+      // At t = 1.3s (midpoint of 0..2.6s): progress is ~0.5
+      await tester.pump(const Duration(milliseconds: 1300));
+      final midBar =
+          tester.widget<FishProgressBar>(find.byType(FishProgressBar));
+      expect(midBar.progress, greaterThan(0.4));
+      expect(midBar.progress, lessThan(0.6));
+      expect(finishCount, 0);
+
+      // At t = 2.65s: progress is 1.0 and status is "Siap!"
+      await tester.pump(const Duration(milliseconds: 1350));
+      final doneBar =
+          tester.widget<FishProgressBar>(find.byType(FishProgressBar));
+      expect(doneBar.progress, 1.0);
+      expect(find.text('Siap!'), findsOneWidget);
+      expect(finishCount, 0);
+
+      // At t = 3.05s: onFinished called once
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(finishCount, 1);
     });
   });
 }
