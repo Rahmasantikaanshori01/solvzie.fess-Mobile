@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:mobile/core/constants/colors.dart';
 import 'package:mobile/core/constants/typography.dart';
+import 'package:mobile/features/premium/screens/premium_screen.dart';
 import 'package:mobile/features/profile/repository/account_repository.dart';
+import 'package:mobile/features/profile/screens/about_screen.dart';
 import 'package:mobile/features/profile/state/profile_notifier.dart';
 import 'package:mobile/features/profile/widgets/expandable_section.dart';
 import 'package:mobile/features/profile/widgets/password_field.dart';
@@ -160,6 +162,30 @@ class _SettingsSectionState extends State<SettingsSection> {
                 child: _buildUbahPasswordBody(notifier),
               ),
               _NotifRow(notifier: notifier),
+              const Divider(height: 1, color: SplashColors.dividerSoft),
+              _SettingsNavRow(
+                icon: Icons.auto_awesome_rounded,
+                title: 'Premium',
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const PremiumScreen(),
+                    ),
+                  );
+                },
+              ),
+              const Divider(height: 1, color: SplashColors.dividerSoft),
+              _SettingsNavRow(
+                icon: Icons.info_outline_rounded,
+                title: 'Tentang Aplikasi',
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const AboutScreen(),
+                    ),
+                  );
+                },
+              ),
             ],
           ),
         );
@@ -273,6 +299,51 @@ class _SettingsSectionState extends State<SettingsSection> {
             onPressed: _submitPassword,
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _SettingsNavRow extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final VoidCallback onTap;
+
+  const _SettingsNavRow({
+    required this.icon,
+    required this.title,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        child: Row(
+          children: [
+            Icon(icon, color: SplashColors.ink, size: 20),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                title,
+                style: const TextStyle(
+                  fontFamily: SplashTypography.fontFredoka,
+                  fontFamilyFallback: SplashTypography.fontFallbackSans,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: SplashColors.ink,
+                ),
+              ),
+            ),
+            const Icon(
+              Icons.chevron_right_rounded,
+              color: SplashColors.ink,
+              size: 22,
+            ),
+          ],
+        ),
       ),
     );
   }

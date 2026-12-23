@@ -186,8 +186,12 @@ void main() {
           findsOneWidget,
         );
 
-        // Tap "+ Buat NGL baru"
+        // Tap "+ Buat NGL baru" -> opens "Mau buat apa?" bottom sheet -> tap "NGL Biasa"
         await tester.tap(find.text('Buat NGL baru'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Mau buat apa?'), findsOneWidget);
+        await tester.tap(find.text('NGL Biasa'));
         await tester.pumpAndSettle();
 
         expect(find.byType(BuatNglScreen), findsOneWidget);

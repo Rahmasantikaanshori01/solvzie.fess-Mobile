@@ -1,13 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:mobile/core/constants/colors.dart';
 import 'package:mobile/core/constants/typography.dart';
+import 'package:mobile/features/games/play_screen.dart';
 import 'package:mobile/features/inbox/repository/message_repository.dart';
 import 'package:mobile/features/links/widgets/ngl_thumbnail.dart';
+import 'package:mobile/features/moment/moment_create_screen.dart';
 import 'package:mobile/features/ngl_create/models/ngl_draft.dart';
 import 'package:mobile/features/ngl_create/repository/ngl_repository.dart';
 import 'package:mobile/features/ngl_create/screens/buat_ngl_screen.dart';
 import 'package:mobile/features/ngl_create/services/image_picker_service.dart';
 import 'package:mobile/features/ngl_create/state/ngl_create_controller.dart';
+import 'package:mobile/features/premium/screens/premium_screen.dart';
+import 'package:mobile/features/premium/state/premium_controller.dart';
+import 'package:mobile/features/premium/widgets/premium_locked_dialog.dart';
 import 'package:mobile/features/profile/widgets/user_avatar.dart';
 import 'package:mobile/features/shell/widgets/app_bottom_nav.dart';
 import 'package:mobile/features/splash/widgets/fish_painter.dart';
@@ -253,10 +258,46 @@ class _HomeScreenState extends State<HomeScreen>
 
                                   const SizedBox(height: 14),
 
-                                  // Buat NGL button
+                                  // Buat NGL button -> opens "Mau buat apa?" sheet (NGL Biasa / Kartu Momen)
                                   _CreateNglButton(
-                                    onTap: widget.onCreateNgl ??
-                                        () => _defaultCreateNgl(context),
+                                    onTap: () {
+                                      showHomeCreateSheet(
+                                        context,
+                                        isPremium:
+                                            PremiumController.instance.isPremium,
+                                        onCreateNgl: widget.onCreateNgl ??
+                                            () => _defaultCreateNgl(context),
+                                        onCreateMoment: () {
+                                          Navigator.of(context).push(
+                                            MaterialPageRoute<void>(
+                                              builder: (_) =>
+                                                  const MomentCreateScreen(),
+                                            ),
+                                          );
+                                        },
+                                        onViewPremium: () {
+                                          Navigator.of(context).push(
+                                            MaterialPageRoute<void>(
+                                              builder: (_) =>
+                                                  const PremiumScreen(),
+                                            ),
+                                          );
+                                        },
+                                      );
+                                    },
+                                  ),
+
+                                  const SizedBox(height: 16),
+
+                                  // Main Yuk! button with floating PREMIUM badge
+                                  _MainYukButton(
+                                    onTap: () {
+                                      Navigator.of(context).push(
+                                        MaterialPageRoute<void>(
+                                          builder: (_) => const PlayScreen(),
+                                        ),
+                                      );
+                                    },
                                   ),
 
                                   const SizedBox(height: 22),
@@ -1228,6 +1269,75 @@ class _EmptyActivityState extends StatelessWidget {
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // SECTION: Grid Painter
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+class _MainYukButton extends StatelessWidget {
+  final VoidCallback onTap;
+
+  const _MainYukButton({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(999),
+            child: Container(
+              height: 50,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF733AD2), Color(0xFF345DBD)],
+                ),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: SplashColors.white, width: 2),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0xFF302873),
+                    offset: Offset(0, 4),
+                    blurRadius: 0,
+                  ),
+                ],
+              ),
+              child: const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.casino_rounded,
+                    color: SplashColors.white,
+                    size: 20,
+                  ),
+                  SizedBox(width: 8),
+                  Text(
+                    'Main Yuk!',
+                    style: TextStyle(
+                      fontFamily: SplashTypography.fontFredoka,
+                      fontFamilyFallback: SplashTypography.fontFallbackSans,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      color: SplashColors.white,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          top: -11,
+          right: 12,
+          child: Transform.rotate(
+            angle: -0.1,
+            child: const PremiumBadge(),
+          ),
+        ),
+      ],
+    );
+  }
+}
 
 class _HomeGridPainter extends CustomPainter {
   const _HomeGridPainter();

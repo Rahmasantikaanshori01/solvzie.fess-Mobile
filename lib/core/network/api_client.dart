@@ -1,4 +1,3 @@
-
 import 'dart:async';
 import 'dart:convert';
 
@@ -23,7 +22,7 @@ class SecureTokenStorage implements TokenStorage {
   final FlutterSecureStorage _storage;
 
   const SecureTokenStorage({FlutterSecureStorage? storage})
-      : _storage = storage ?? const FlutterSecureStorage();
+    : _storage = storage ?? const FlutterSecureStorage();
 
   @override
   Future<String?> readToken() async {
@@ -88,17 +87,13 @@ class ApiResponse {
   final int statusCode;
   final Map<String, dynamic> body;
 
-  const ApiResponse({
-    required this.statusCode,
-    required this.body,
-  });
+  const ApiResponse({required this.statusCode, required this.body});
 
   dynamic get data => body['data'];
 
-  Map<String, dynamic> get meta =>
-      body['meta'] is Map<String, dynamic>
-          ? body['meta'] as Map<String, dynamic>
-          : const {};
+  Map<String, dynamic> get meta => body['meta'] is Map<String, dynamic>
+      ? body['meta'] as Map<String, dynamic>
+      : const {};
 
   String get message => body['message']?.toString() ?? '';
 }
@@ -139,8 +134,7 @@ abstract class ApiTransport {
 class HttpApiTransport implements ApiTransport {
   final http.Client _client;
 
-  HttpApiTransport({http.Client? client})
-      : _client = client ?? http.Client();
+  HttpApiTransport({http.Client? client}) : _client = client ?? http.Client();
 
   @override
   Future<ApiResponse> sendJson({
@@ -203,9 +197,17 @@ class HttpApiTransport implements ApiTransport {
   }
 
   @override
-  Future<Uint8List?> downloadBytes(String url) async {
+  Future<Uint8List?> downloadBytes(String url) => downloadBytesWithHeaders(url);
+
+  Future<Uint8List?> downloadBytesWithHeaders(
+    String url, {
+    Map<String, String> headers = const {},
+  }) async {
     try {
       final request = http.Request('GET', Uri.parse(url));
+      if (headers.isNotEmpty) {
+        request.headers.addAll(headers);
+      }
 
       final streamedResponse = await _client
           .send(request)
@@ -239,10 +241,7 @@ class HttpApiTransport implements ApiTransport {
       }
     }
 
-    return ApiResponse(
-      statusCode: statusCode,
-      body: decoded,
-    );
+    return ApiResponse(statusCode: statusCode, body: decoded);
   }
 }
 
@@ -261,11 +260,13 @@ class ApiClient {
     ApiTransport? transport,
     TokenStorage? tokenStorage,
     SharedPreferences? preferences,
-  })  : baseUrl =
-            (baseUrl ?? AppConfig.apiBaseUrl).replaceAll(RegExp(r'/+$'), ''),
-        _transport = transport ?? HttpApiTransport(),
-        _tokenStorage = tokenStorage ?? const SecureTokenStorage(),
-        _prefs = preferences;
+  }) : baseUrl = (baseUrl ?? AppConfig.apiBaseUrl).replaceAll(
+         RegExp(r'/+$'),
+         '',
+       ),
+       _transport = transport ?? HttpApiTransport(),
+       _tokenStorage = tokenStorage ?? const SecureTokenStorage(),
+       _prefs = preferences;
 
   String? get token => _token;
 
@@ -301,10 +302,7 @@ class ApiClient {
     return _token;
   }
 
-  Future<void> setToken(
-    String token, {
-    required bool persist,
-  }) async {
+  Future<void> setToken(String token, {required bool persist}) async {
     _token = token;
 
     if (persist) {
@@ -348,16 +346,10 @@ class ApiClient {
 
   Future<ApiResponse> get(String path) => _request('GET', path);
 
-  Future<ApiResponse> post(
-    String path, {
-    Map<String, dynamic>? body,
-  }) =>
+  Future<ApiResponse> post(String path, {Map<String, dynamic>? body}) =>
       _request('POST', path, body: body);
 
-  Future<ApiResponse> patch(
-    String path, {
-    Map<String, dynamic>? body,
-  }) =>
+  Future<ApiResponse> patch(String path, {Map<String, dynamic>? body}) =>
       _request('PATCH', path, body: body);
 
   Future<ApiResponse> delete(String path) => _request('DELETE', path);
@@ -400,10 +392,21 @@ class ApiClient {
     }
   }
 
-  Future<Uint8List?> downloadBytes(String url) async {
+  Future<Uint8List?> downloadBytes(
+    String url, {
+    bool authenticated = false,
+  }) async {
     if (url.trim().isEmpty) return null;
 
     final resolved = url.startsWith('http') ? url : _resolveUrl(url);
+
+    if (authenticated && _transport is HttpApiTransport) {
+      await loadSavedToken();
+      return _transport.downloadBytesWithHeaders(
+        resolved,
+        headers: _buildHeaders(),
+      );
+    }
 
     return _transport.downloadBytes(resolved);
   }

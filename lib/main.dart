@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import 'core/network/api_client.dart';
 import 'features/auth/login_screen.dart';
 import 'features/inbox/repository/api_message_repository.dart';
 import 'features/ngl_create/repository/api_ngl_repository.dart';
+import 'features/premium/repository/api_membership_repository.dart';
 import 'features/profile/repository/api_account_repository.dart';
 import 'features/shell/main_shell.dart';
 import 'features/splash/splash_screen.dart';
@@ -34,6 +36,7 @@ class _MyAppState extends State<MyApp> {
   late final ApiAccountRepository _accountRepository;
   late final ApiMessageRepository _messageRepository;
   late final ApiNglRepository _nglRepository;
+  late final ApiMembershipRepository _membershipRepository;
   late final Future<bool> _sessionFuture;
 
   @override
@@ -46,10 +49,12 @@ class _MyAppState extends State<MyApp> {
       client: _apiClient,
       messageRepository: _messageRepository,
     );
+    _membershipRepository = ApiMembershipRepository(client: _apiClient);
 
     _apiClient.onSessionExpired = () {
       _nglRepository.clearSessionCache();
       _messageRepository.clearSessionCache();
+      _membershipRepository.clearSessionCache();
       _accountRepository.clearLocalSession();
       if (!mounted) return;
       _navigatorKey.currentState?.pushAndRemoveUntil(
@@ -58,11 +63,19 @@ class _MyAppState extends State<MyApp> {
       );
     };
 
-    _sessionFuture = _accountRepository.restoreSession();
+    _sessionFuture = _accountRepository.restoreSession().then((restored) async {
+      if (restored) {
+        await _membershipRepository.refreshMembership();
+      } else {
+        _membershipRepository.clearSessionCache();
+      }
+      return restored;
+    });
   }
 
   @override
   void dispose() {
+    _membershipRepository.dispose();
     _nglRepository.dispose();
     _messageRepository.dispose();
     _accountRepository.dispose();
@@ -75,6 +88,7 @@ class _MyAppState extends State<MyApp> {
       repository: _nglRepository,
       messageRepository: _messageRepository,
       accountRepository: _accountRepository,
+      membershipRepository: _membershipRepository,
     );
   }
 
@@ -82,15 +96,20 @@ class _MyAppState extends State<MyApp> {
     return LoginScreen(
       accountRepository: _accountRepository,
       onLoginSuccess: (username) {
+        _membershipRepository.clearSessionCache();
+        _membershipRepository.refreshMembership();
         _navigatorKey.currentState?.pushReplacement(
           PageRouteBuilder(
             settings: const RouteSettings(name: MainShell.routeName),
             transitionDuration: const Duration(milliseconds: 300),
             pageBuilder: (context, animation, secondaryAnimation) =>
                 _buildMainShell(username),
-            transitionsBuilder:
-                (context, animation, secondaryAnimation, child) =>
-                    FadeTransition(opacity: animation, child: child),
+            transitionsBuilder: (
+              context,
+              animation,
+              secondaryAnimation,
+              child,
+            ) => FadeTransition(opacity: animation, child: child),
           ),
         );
       },
@@ -106,10 +125,7 @@ class _MyAppState extends State<MyApp> {
           opacity: animation,
           child: ScaleTransition(
             scale: Tween<double>(begin: 0.95, end: 1.0).animate(
-              CurvedAnimation(
-                parent: animation,
-                curve: Curves.easeOutCubic,
-              ),
+              CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
             ),
             child: child,
           ),
@@ -131,9 +147,8 @@ class _MyAppState extends State<MyApp> {
           transitionDuration: const Duration(milliseconds: 350),
           pageBuilder: (context, animation, secondaryAnimation) =>
               _buildMainShell(_accountRepository.account.username),
-          transitionsBuilder:
-              (context, animation, secondaryAnimation, child) =>
-                  FadeTransition(opacity: animation, child: child),
+          transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+              FadeTransition(opacity: animation, child: child),
         ),
       );
       return;
@@ -152,9 +167,7 @@ class _MyAppState extends State<MyApp> {
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF155E75)),
         useMaterial3: true,
       ),
-      home: SplashScreen(
-        onFinished: _handleSplashFinished,
-      ),
+      home: SplashScreen(onFinished: _handleSplashFinished),
     );
   }
 }

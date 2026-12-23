@@ -13,6 +13,7 @@ import 'package:mobile/features/ngl_create/repository/ngl_repository.dart';
 import 'package:mobile/features/ngl_create/screens/buat_ngl_screen.dart';
 import 'package:mobile/features/ngl_create/services/image_picker_service.dart';
 import 'package:mobile/features/ngl_create/state/ngl_create_controller.dart';
+import 'package:mobile/features/premium/repository/membership_repository.dart';
 import 'package:mobile/features/profile/repository/account_repository.dart';
 import 'package:mobile/features/profile/screens/profile_screen.dart';
 import 'package:mobile/features/profile/state/profile_notifier.dart';
@@ -28,6 +29,7 @@ class MainShell extends StatefulWidget {
   final NglRepository? repository;
   final MessageRepository? messageRepository;
   final AccountRepository? accountRepository;
+  final MembershipRepository? membershipRepository;
   final SharedPreferences? preferences;
   final ImagePickerService? imagePickerService;
   final StoryExportService? storyExportService;
@@ -40,6 +42,7 @@ class MainShell extends StatefulWidget {
     this.repository,
     this.messageRepository,
     this.accountRepository,
+    this.membershipRepository,
     this.preferences,
     this.imagePickerService,
     this.storyExportService,
@@ -87,8 +90,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     _pageController = PageController(initialPage: _currentIndex);
     if (widget.accountRepository == null &&
         _accountRepository is MockAccountRepository) {
-      (_accountRepository as MockAccountRepository)
-          .initFromLogin(widget.username);
+      (_accountRepository as MockAccountRepository).initFromLogin(
+        widget.username,
+      );
     }
     if (_accountRepository.isRemote) {
       _syncAllData();
@@ -117,6 +121,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         _accountRepository.refreshProfile(),
         _messageRepository.refresh(),
         _repository.refresh(),
+        if (widget.membershipRepository != null)
+          widget.membershipRepository!.refreshMembership(),
       ]);
     } catch (_) {}
   }
@@ -238,6 +244,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       _repository.clearSessionCache();
       _messageRepository.clearSessionCache();
     }
+    widget.membershipRepository?.clearSessionCache();
     Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 300),
@@ -245,6 +252,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
           repository: widget.repository,
           messageRepository: widget.messageRepository,
           accountRepository: _accountRepository,
+          membershipRepository: widget.membershipRepository,
           preferences: widget.preferences,
           imagePickerService: widget.imagePickerService,
           storyExportService: widget.storyExportService,
@@ -355,6 +363,7 @@ class _LoginWrapper extends StatelessWidget {
   final NglRepository? repository;
   final MessageRepository? messageRepository;
   final AccountRepository accountRepository;
+  final MembershipRepository? membershipRepository;
   final SharedPreferences? preferences;
   final ImagePickerService? imagePickerService;
   final StoryExportService? storyExportService;
@@ -363,6 +372,7 @@ class _LoginWrapper extends StatelessWidget {
     this.repository,
     this.messageRepository,
     required this.accountRepository,
+    this.membershipRepository,
     this.preferences,
     this.imagePickerService,
     this.storyExportService,
@@ -373,6 +383,8 @@ class _LoginWrapper extends StatelessWidget {
     return LoginScreen(
       accountRepository: accountRepository,
       onLoginSuccess: (username) {
+        membershipRepository?.clearSessionCache();
+        membershipRepository?.refreshMembership();
         Navigator.of(context).pushReplacement(
           PageRouteBuilder(
             settings: const RouteSettings(name: MainShell.routeName),
@@ -382,13 +394,17 @@ class _LoginWrapper extends StatelessWidget {
               repository: repository,
               messageRepository: messageRepository,
               accountRepository: accountRepository,
+              membershipRepository: membershipRepository,
               preferences: preferences,
               imagePickerService: imagePickerService,
               storyExportService: storyExportService,
             ),
-            transitionsBuilder:
-                (context, animation, secondaryAnimation, child) =>
-                    FadeTransition(opacity: animation, child: child),
+            transitionsBuilder: (
+              context,
+              animation,
+              secondaryAnimation,
+              child,
+            ) => FadeTransition(opacity: animation, child: child),
           ),
         );
       },
