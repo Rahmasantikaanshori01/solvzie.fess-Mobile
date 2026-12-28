@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:mobile/core/constants/colors.dart';
 import 'package:mobile/core/constants/typography.dart';
 import 'package:mobile/features/ngl_create/services/image_picker_service.dart';
+import 'package:mobile/features/premium/repository/membership_repository.dart';
 import 'package:mobile/features/profile/repository/account_repository.dart';
 import 'package:mobile/features/profile/state/profile_notifier.dart';
 import 'package:mobile/features/profile/widgets/logout_dialog.dart';
@@ -21,6 +22,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 class ProfileScreen extends StatefulWidget {
   final String username;
   final AccountRepository? accountRepository;
+  final MembershipRepository? membershipRepository;
   final SharedPreferences? preferences;
   final ImagePickerService? imagePickerService;
   final Future<Directory> Function()? documentsDirectoryProvider;
@@ -30,6 +32,7 @@ class ProfileScreen extends StatefulWidget {
     super.key,
     required this.username,
     this.accountRepository,
+    this.membershipRepository,
     this.preferences,
     this.imagePickerService,
     this.documentsDirectoryProvider,
@@ -190,7 +193,10 @@ class _ProfileScreenState extends State<ProfileScreen>
                             const SizedBox(height: 14),
                             const SharedAccountNote(),
                             const SizedBox(height: 14),
-                            SettingsSection(notifier: _notifier),
+                            SettingsSection(
+                              notifier: _notifier,
+                              membershipRepository: widget.membershipRepository,
+                            ),
                             const SizedBox(height: 16),
                             _LogoutOutlineButton(onTap: _handleLogout),
                           ],

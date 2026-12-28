@@ -274,8 +274,9 @@ class LinkCard extends StatelessWidget {
                                     fontFamilyFallback:
                                         SplashTypography.fontFallbackSans,
                                     fontSize: 11,
-                                    color:
-                                        SplashColors.ink.withValues(alpha: 0.6),
+                                    color: SplashColors.ink.withValues(
+                                      alpha: 0.6,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -293,7 +294,8 @@ class LinkCard extends StatelessWidget {
                       TextSpan(
                         children: [
                           TextSpan(
-                            text: '${messageCount ?? ngl.messageCount} pesan · ',
+                            text:
+                                '${messageCount ?? ngl.messageCount} pesan · ',
                             style: TextStyle(
                               fontFamily: SplashTypography.fontInter,
                               fontFamilyFallback:
@@ -304,7 +306,8 @@ class LinkCard extends StatelessWidget {
                           ),
                           if ((newMessageCount ?? ngl.newMessageCount) > 0)
                             TextSpan(
-                              text: '${newMessageCount ?? ngl.newMessageCount} baru',
+                              text:
+                                  '${newMessageCount ?? ngl.newMessageCount} baru',
                               style: TextStyle(
                                 fontFamily: SplashTypography.fontFredoka,
                                 fontFamilyFallback:
@@ -341,12 +344,10 @@ class LinkCard extends StatelessWidget {
           // Action buttons row (min height 44)
           Row(
             children: [
-              // Salin
+              // Salin (matches MomentLinkCard Salin button style)
               Expanded(
-                child: _GradientActionButton(
+                child: _MomentStyleCopyButton(
                   label: 'Salin',
-                  colors: const [SplashColors.purple, SplashColors.blue],
-                  shadowColor: SplashColors.buttonPurpleShadow,
                   onTap: () => _copyLink(context),
                 ),
               ),
@@ -433,8 +434,7 @@ class _ActiveSwitch extends StatelessWidget {
             ),
             child: AnimatedAlign(
               duration: const Duration(milliseconds: 180),
-              alignment:
-                  active ? Alignment.centerRight : Alignment.centerLeft,
+              alignment: active ? Alignment.centerRight : Alignment.centerLeft,
               child: Container(
                 width: 20,
                 height: 20,
@@ -444,6 +444,54 @@ class _ActiveSwitch extends StatelessWidget {
                 ),
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MomentStyleCopyButton extends StatelessWidget {
+  final String label;
+  final VoidCallback onTap;
+
+  const _MomentStyleCopyButton({required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 36,
+      decoration: BoxDecoration(
+        color: const Color(0xFFF3EEFC),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: const Color(0xFFDED0F0), width: 1.5),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(999),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(999),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(
+                Icons.copy_rounded,
+                size: 15,
+                color: Color(0xFF5426A1),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: const TextStyle(
+                  fontFamily: SplashTypography.fontFredoka,
+                  fontFamilyFallback: SplashTypography.fontFallbackSans,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF5426A1),
+                ),
+              ),
+            ],
           ),
         ),
       ),

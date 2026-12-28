@@ -280,7 +280,8 @@ Future<void> showHomeCreateSheet(
                       style: TextStyle(
                         fontFamily: SplashTypography.fontFredoka,
                         fontFamilyFallback: SplashTypography.fontFallbackSans,
-                        fontSize: 26,
+                        fontSize: 30,
+                        height: 1.1,
                         fontWeight: FontWeight.w700,
                         color: SplashColors.ink,
                       ),
@@ -301,12 +302,14 @@ Future<void> showHomeCreateSheet(
                 icon: Icons.chat_bubble_outline_rounded,
                 iconBg: const Color(0xFFD3F7E6),
                 iconColor: const Color(0xFF136047),
-                title: 'NGL Biasa',
+                title: 'Menfess & Songfess',
                 description:
-                    'Terima pesan anonim atau request lagu lewat satu tautan.',
+                    'Terima pesan anonim dan request lagu dari temanmu.',
                 badge: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     color: const Color(0xFFD3F7E6),
                     borderRadius: BorderRadius.circular(999),
@@ -316,7 +319,7 @@ Future<void> showHomeCreateSheet(
                     style: TextStyle(
                       fontFamily: SplashTypography.fontSpaceMono,
                       fontFamilyFallback: SplashTypography.fontFallbackMono,
-                      fontSize: 10,
+                      fontSize: 11,
                       fontWeight: FontWeight.w700,
                       color: Color(0xFF136047),
                     ),
@@ -335,8 +338,7 @@ Future<void> showHomeCreateSheet(
                   iconBg: const Color(0xFFFBE0ED),
                   iconColor: const Color(0xFF8A2C58),
                   title: 'Kartu Momen',
-                  description:
-                      'Buat kartu ulang tahun atau momen spesial untuk menerima ucapan.',
+                  description: 'Kartu ulang tahun atau momen spesial, teman kirim ucapan.',
                   badge: isPremium
                       ? Container(
                           width: 20,
@@ -397,81 +399,86 @@ class _CreateOptionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: SplashColors.white,
-      borderRadius: BorderRadius.circular(24),
-      child: InkWell(
-        onTap: onTap,
+    return Container(
+      decoration: BoxDecoration(
+        color: SplashColors.white,
         borderRadius: BorderRadius.circular(24),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 88),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: SplashColors.magenta, width: 2),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0xFFEEE4F9),
-                offset: Offset(0, 3),
-                blurRadius: 0,
-              ),
-            ],
+        border: Border.all(color: SplashColors.magenta, width: 2),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0xFFEEE4F9),
+            offset: Offset(0, 3),
+            blurRadius: 0,
           ),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: iconBg,
-                  shape: BoxShape.circle,
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(22),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(22),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 90),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              children: [
+                Container(
+                  width: 43,
+                  height: 43,
+                  decoration: BoxDecoration(
+                    color: iconBg,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(icon, color: iconColor, size: 22),
                 ),
-                child: Icon(icon, color: iconColor, size: 22),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          title,
-                          style: const TextStyle(
-                            fontFamily: SplashTypography.fontFredoka,
-                            fontFamilyFallback:
-                                SplashTypography.fontFallbackSans,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                            color: SplashColors.ink,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            title,
+                            style: const TextStyle(
+                              fontFamily: SplashTypography.fontFredoka,
+                              fontFamilyFallback:
+                                  SplashTypography.fontFallbackSans,
+                              fontSize: 19,
+                              height: 1.15,
+                              fontWeight: FontWeight.w700,
+                              color: SplashColors.ink,
+                            ),
                           ),
-                        ),
-                        badge,
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      description,
-                      style: const TextStyle(
-                        fontFamily: SplashTypography.fontInter,
-                        fontFamilyFallback: SplashTypography.fontFallbackSans,
-                        fontSize: 12.5,
-                        height: 1.35,
-                        color: Color(0xFF53436A),
+                          badge,
+                        ],
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 3),
+                      Text(
+                        description,
+                        style: const TextStyle(
+                          fontFamily: SplashTypography.fontInter,
+                          fontFamilyFallback: SplashTypography.fontFallbackSans,
+                          fontSize: 13.5,
+                          height: 1.32,
+                          color: Color(0xFF53436A),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const Icon(
-                Icons.arrow_forward_rounded,
-                color: Color(0xFF6433B0),
-                size: 20,
-              ),
-            ],
+                const SizedBox(width: 4),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: Color(0xFF6433B0),
+                  size: 22,
+                ),
+              ],
+            ),
           ),
         ),
       ),

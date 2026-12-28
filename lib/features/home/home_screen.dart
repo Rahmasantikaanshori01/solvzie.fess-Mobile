@@ -5,13 +5,14 @@ import 'package:mobile/features/games/play_screen.dart';
 import 'package:mobile/features/inbox/repository/message_repository.dart';
 import 'package:mobile/features/links/widgets/ngl_thumbnail.dart';
 import 'package:mobile/features/moment/moment_create_screen.dart';
+import 'package:mobile/features/moment/repository/moment_repository.dart';
 import 'package:mobile/features/ngl_create/models/ngl_draft.dart';
 import 'package:mobile/features/ngl_create/repository/ngl_repository.dart';
 import 'package:mobile/features/ngl_create/screens/buat_ngl_screen.dart';
 import 'package:mobile/features/ngl_create/services/image_picker_service.dart';
 import 'package:mobile/features/ngl_create/state/ngl_create_controller.dart';
+import 'package:mobile/features/premium/repository/membership_repository.dart';
 import 'package:mobile/features/premium/screens/premium_screen.dart';
-import 'package:mobile/features/premium/state/premium_controller.dart';
 import 'package:mobile/features/premium/widgets/premium_locked_dialog.dart';
 import 'package:mobile/features/profile/widgets/user_avatar.dart';
 import 'package:mobile/features/shell/widgets/app_bottom_nav.dart';
@@ -27,7 +28,11 @@ class HomeScreen extends StatefulWidget {
   final String? avatarUrl;
   final NglRepository? repository;
   final MessageRepository? messageRepository;
+  final MembershipRepository? membershipRepository;
+  final MomentRepository? momentRepository;
+  final String? ownerId;
   final VoidCallback? onCreateNgl;
+  final VoidCallback? onMomentSaved;
   final VoidCallback? onOpenLinksTab;
   final VoidCallback? onOpenProfileTab;
   final ValueChanged<int>? onNavTap;
@@ -40,7 +45,11 @@ class HomeScreen extends StatefulWidget {
     this.avatarUrl,
     this.repository,
     this.messageRepository,
+    this.membershipRepository,
+    this.momentRepository,
+    this.ownerId,
     this.onCreateNgl,
+    this.onMomentSaved,
     this.onOpenLinksTab,
     this.onOpenProfileTab,
     this.onNavTap,
@@ -66,6 +75,9 @@ class _HomeScreenState extends State<HomeScreen>
     }
     return MockMessageRepository.instance;
   }
+
+  MembershipRepository get _membershipRepo =>
+      widget.membershipRepository ?? MockMembershipRepository.instance;
 
   Future<void> _defaultCreateNgl(BuildContext context) async {
     final controller = NglCreateController(
@@ -167,9 +179,7 @@ class _HomeScreenState extends State<HomeScreen>
                   children: [
                     // 1. Grid background
                     Positioned.fill(
-                      child: CustomPaint(
-                        painter: const _HomeGridPainter(),
-                      ),
+                      child: CustomPaint(painter: const _HomeGridPainter()),
                     ),
 
                     // 2. Fish deco (bottom-right)
@@ -181,9 +191,7 @@ class _HomeScreenState extends State<HomeScreen>
                         child: const SizedBox(
                           width: 56,
                           height: 34,
-                          child: CustomPaint(
-                            painter: FishPainter(),
-                          ),
+                          child: CustomPaint(painter: FishPainter()),
                         ),
                       ),
                     ),
@@ -216,8 +224,12 @@ class _HomeScreenState extends State<HomeScreen>
                           Expanded(
                             child: SingleChildScrollView(
                               physics: const BouncingScrollPhysics(),
-                              padding:
-                                  const EdgeInsets.fromLTRB(20, 12, 20, 110),
+                              padding: const EdgeInsets.fromLTRB(
+                                20,
+                                12,
+                                20,
+                                110,
+                              ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
@@ -233,74 +245,136 @@ class _HomeScreenState extends State<HomeScreen>
                                   ),
                                   const SizedBox(height: 20),
 
-                                  // Link kamu section (2 newest NGLs)
-                                  _SectionHeader(
-                                    title: 'Link kamu',
-                                    action: 'Lihat semua',
-                                    onAction: widget.onOpenLinksTab ??
-                                        () => _handleNavTap(context, 1),
-                                  ),
-                                  const SizedBox(height: 10),
+                                  // Link kamu + actions grouped in one white card (Figma)
+                                  Container(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      16,
+                                      16,
+                                      16,
+                                      16,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: SplashColors.white,
+                                      borderRadius: BorderRadius.circular(24),
+                                      border: Border.all(
+                                        color: SplashColors.magenta,
+                                        width: 3,
+                                      ),
+                                      boxShadow: const [
+                                        BoxShadow(
+                                          color: SplashColors.cardShadow,
+                                          offset: Offset(0, 6),
+                                          blurRadius: 0,
+                                        ),
+                                      ],
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        _SectionHeader(
+                                          title: 'Link kamu',
+                                          action: 'Lihat semua',
+                                          onDarkBackground: false,
+                                          onAction:
+                                              widget.onOpenLinksTab ??
+                                              () => _handleNavTap(context, 1),
+                                        ),
+                                        const SizedBox(height: 12),
 
-                                  if (ngls.isEmpty)
-                                    const _EmptyLinksState()
-                                  else
-                                    ...ngls.take(2).map(
-                                          (ngl) => Padding(
-                                            padding: const EdgeInsets.only(
-                                                bottom: 10),
-                                            child: _NglCard(
-                                              ngl: ngl,
-                                              onTap: widget.onOpenLinksTab,
-                                            ),
-                                          ),
+                                        if (ngls.isEmpty)
+                                          const _EmptyLinksState()
+                                        else
+                                          ...ngls
+                                              .take(2)
+                                              .map(
+                                                (ngl) => Padding(
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                        bottom: 10,
+                                                      ),
+                                                  child: _NglCard(
+                                                    ngl: ngl,
+                                                    onTap:
+                                                        widget.onOpenLinksTab,
+                                                  ),
+                                                ),
+                                              ),
+
+                                        const SizedBox(height: 6),
+
+                                        // Buat NGL button -> opens "Mau buat apa?" sheet (NGL Biasa / Kartu Momen)
+                                        _CreateNglButton(
+                                          onTap: () {
+                                            showHomeCreateSheet(
+                                              context,
+                                              isPremium:
+                                                  _membershipRepo.isPremium,
+                                              onCreateNgl:
+                                                  widget.onCreateNgl ??
+                                                  () => _defaultCreateNgl(
+                                                    context,
+                                                  ),
+                                              onCreateMoment: () async {
+                                                final saved =
+                                                    await Navigator.of(
+                                                      context,
+                                                      rootNavigator: true,
+                                                    ).push<bool>(
+                                                      MaterialPageRoute<bool>(
+                                                        builder: (_) =>
+                                                            MomentCreateScreen(
+                                                              momentRepository:
+                                                                  widget
+                                                                      .momentRepository,
+                                                              ownerId:
+                                                                  widget
+                                                                      .ownerId ??
+                                                                  widget
+                                                                      .username,
+                                                            ),
+                                                      ),
+                                                    );
+                                                if (saved == true &&
+                                                    context.mounted) {
+                                                  widget.onMomentSaved?.call();
+                                                }
+                                              },
+                                              onViewPremium: () {
+                                                Navigator.of(context).push(
+                                                  MaterialPageRoute<void>(
+                                                    builder: (_) =>
+                                                        PremiumScreen(
+                                                          membershipRepository:
+                                                              _membershipRepo,
+                                                        ),
+                                                  ),
+                                                );
+                                              },
+                                            );
+                                          },
                                         ),
 
-                                  const SizedBox(height: 14),
+                                        const SizedBox(height: 12),
 
-                                  // Buat NGL button -> opens "Mau buat apa?" sheet (NGL Biasa / Kartu Momen)
-                                  _CreateNglButton(
-                                    onTap: () {
-                                      showHomeCreateSheet(
-                                        context,
-                                        isPremium:
-                                            PremiumController.instance.isPremium,
-                                        onCreateNgl: widget.onCreateNgl ??
-                                            () => _defaultCreateNgl(context),
-                                        onCreateMoment: () {
-                                          Navigator.of(context).push(
-                                            MaterialPageRoute<void>(
-                                              builder: (_) =>
-                                                  const MomentCreateScreen(),
-                                            ),
-                                          );
-                                        },
-                                        onViewPremium: () {
-                                          Navigator.of(context).push(
-                                            MaterialPageRoute<void>(
-                                              builder: (_) =>
-                                                  const PremiumScreen(),
-                                            ),
-                                          );
-                                        },
-                                      );
-                                    },
-                                  ),
-
-                                  const SizedBox(height: 16),
-
-                                  // Main Yuk! button with floating PREMIUM badge
-                                  _MainYukButton(
-                                    onTap: () {
-                                      Navigator.of(context).push(
-                                        MaterialPageRoute<void>(
-                                          builder: (_) => const PlayScreen(),
+                                        // Main Yuk! button with floating PREMIUM badge
+                                        _MainYukButton(
+                                          onTap: () {
+                                            Navigator.of(context).push(
+                                              MaterialPageRoute<void>(
+                                                builder: (_) => PlayScreen(
+                                                  membershipRepository:
+                                                      _membershipRepo,
+                                                ),
+                                              ),
+                                            );
+                                          },
                                         ),
-                                      );
-                                    },
+                                      ],
+                                    ),
                                   ),
 
-                                  const SizedBox(height: 22),
+                                  const SizedBox(height: 20),
 
                                   // Aktivitas terbaru
                                   const _SectionHeader(
@@ -313,17 +387,46 @@ class _HomeScreenState extends State<HomeScreen>
                                       ngls.isEmpty)
                                     const _EmptyActivityState()
                                   else
-                                    Column(
-                                      children: activities
-                                          .take(3)
-                                          .map(
-                                            (a) => Padding(
-                                              padding: const EdgeInsets.only(
-                                                  bottom: 10),
-                                              child: _ActivityCard(activity: a),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 6,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: SplashColors.white,
+                                        borderRadius: BorderRadius.circular(24),
+                                        border: Border.all(
+                                          color: SplashColors.magenta,
+                                          width: 3,
+                                        ),
+                                        boxShadow: const [
+                                          BoxShadow(
+                                            color: SplashColors.cardShadow,
+                                            offset: Offset(0, 6),
+                                            blurRadius: 0,
+                                          ),
+                                        ],
+                                      ),
+                                      child: Column(
+                                        children: [
+                                          for (
+                                            var i = 0;
+                                            i < activities.take(3).length;
+                                            i++
+                                          ) ...[
+                                            _ActivityCard(
+                                              activity: activities[i],
                                             ),
-                                          )
-                                          .toList(),
+                                            if (i <
+                                                activities.take(3).length - 1)
+                                              const Divider(
+                                                height: 1,
+                                                thickness: 1,
+                                                color: Color(0xFFEDE9F6),
+                                              ),
+                                          ],
+                                        ],
+                                      ),
                                     ),
                                 ],
                               ),
@@ -510,8 +613,7 @@ class _AvatarButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final String letter =
-        username.isNotEmpty ? username[0].toUpperCase() : '?';
+    final String letter = username.isNotEmpty ? username[0].toUpperCase() : '?';
 
     final Widget fallbackLetter = Center(
       child: Text(
@@ -528,7 +630,8 @@ class _AvatarButton extends StatelessWidget {
     );
 
     return GestureDetector(
-      onTap: onTap ??
+      onTap:
+          onTap ??
           () {
             ScaffoldMessenger.of(context).hideCurrentSnackBar();
             ScaffoldMessenger.of(context).showSnackBar(
@@ -546,7 +649,8 @@ class _AvatarButton extends StatelessWidget {
                 duration: const Duration(seconds: 2),
                 behavior: SnackBarBehavior.floating,
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14)),
+                  borderRadius: BorderRadius.circular(14),
+                ),
                 margin: const EdgeInsets.fromLTRB(16, 0, 16, 90),
               ),
             );
@@ -590,38 +694,41 @@ class _GreetingSection extends StatelessWidget {
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Transform.rotate(
-              angle: -0.017,
-              child: Text(
-                'HALO,',
-                style: TextStyle(
-                  fontFamily: SplashTypography.fontFredoka,
-                  fontFamilyFallback: SplashTypography.fontFallbackSans,
-                  fontSize: 48,
-                  fontWeight: FontWeight.w700,
-                  color: SplashColors.mint,
-                  height: 1.0,
-                  letterSpacing: -1.0,
-                  shadows: const [
-                    Shadow(
-                      color: SplashColors.mintDeep,
-                      offset: Offset(0, 3),
-                      blurRadius: 0,
-                    ),
-                  ],
+        Padding(
+          padding: const EdgeInsets.only(right: 26),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Transform.rotate(
+                angle: -0.025,
+                child: Text(
+                  'HALO,',
+                  style: TextStyle(
+                    fontFamily: SplashTypography.fontFredoka,
+                    fontFamilyFallback: SplashTypography.fontFallbackSans,
+                    fontSize: 44,
+                    fontWeight: FontWeight.w700,
+                    color: SplashColors.mint,
+                    height: 1.0,
+                    letterSpacing: -1.0,
+                    shadows: const [
+                      Shadow(
+                        color: SplashColors.mintDeep,
+                        offset: Offset(0, 3),
+                        blurRadius: 0,
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 6),
-            _UsernameBadge(username: username),
-          ],
+              const SizedBox(width: 10),
+              Flexible(child: _UsernameBadge(username: username)),
+            ],
+          ),
         ),
         Positioned(
-          top: -4,
-          right: 10,
+          top: -6,
+          right: 2,
           child: Transform.rotate(
             angle: 0.2,
             child: Text(
@@ -652,9 +759,9 @@ class _UsernameBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Transform.rotate(
-      angle: -0.03,
+      angle: -0.05,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
         decoration: BoxDecoration(
           gradient: const LinearGradient(
             colors: [SplashColors.orange, SplashColors.pink],
@@ -673,10 +780,12 @@ class _UsernameBadge extends StatelessWidget {
         ),
         child: Text(
           '@${username.isNotEmpty ? username : 'kamu'}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontFamily: SplashTypography.fontFredoka,
             fontFamilyFallback: SplashTypography.fontFallbackSans,
-            fontSize: 18,
+            fontSize: 16,
             fontWeight: FontWeight.w700,
             color: SplashColors.white,
             height: 1.0,
@@ -820,11 +929,13 @@ class _SectionHeader extends StatelessWidget {
   final String title;
   final String? action;
   final VoidCallback? onAction;
+  final bool onDarkBackground;
 
   const _SectionHeader({
     required this.title,
     this.action,
     this.onAction,
+    this.onDarkBackground = true,
   });
 
   @override
@@ -842,7 +953,7 @@ class _SectionHeader extends StatelessWidget {
               fontFamilyFallback: SplashTypography.fontFallbackSans,
               fontSize: 16,
               fontWeight: FontWeight.w700,
-              color: SplashColors.white,
+              color: onDarkBackground ? SplashColors.white : SplashColors.ink,
               letterSpacing: -0.2,
             ),
           ),
@@ -860,7 +971,9 @@ class _SectionHeader extends StatelessWidget {
                   fontFamilyFallback: SplashTypography.fontFallbackSans,
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: SplashColors.mint,
+                  color: onDarkBackground
+                      ? SplashColors.mint
+                      : SplashColors.purple,
                 ),
               ),
             ),
@@ -886,18 +999,11 @@ class _NglCard extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: SplashColors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: SplashColors.magenta, width: 2.5),
-          boxShadow: const [
-            BoxShadow(
-              color: SplashColors.cardShadow,
-              offset: Offset(0, 5),
-              blurRadius: 0,
-            ),
-          ],
+          color: const Color(0xFFF3F0FA),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFE5DFF3), width: 1),
         ),
         child: Row(
           children: [
@@ -1097,20 +1203,8 @@ class _ActivityCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: SplashColors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: SplashColors.magenta, width: 2),
-        boxShadow: const [
-          BoxShadow(
-            color: SplashColors.cardShadow,
-            offset: Offset(0, 4),
-            blurRadius: 0,
-          ),
-        ],
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
         children: [
           Container(
@@ -1161,7 +1255,7 @@ class _ActivityCard extends StatelessWidget {
               fontFamilyFallback: SplashTypography.fontFallbackSans,
               fontSize: 11,
               fontWeight: FontWeight.w500,
-              color: SplashColors.mint,
+              color: const Color(0xFF8C86A4),
             ),
           ),
         ],
@@ -1181,37 +1275,34 @@ class _EmptyLinksState extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 20),
+      padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
       decoration: BoxDecoration(
-        color: SplashColors.white.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: SplashColors.white.withValues(alpha: 0.15),
-          width: 1.5,
-        ),
+        color: const Color(0xFFF3F0FA),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE5DFF3), width: 1),
       ),
       child: Column(
         children: [
-          const Text('🔗', style: TextStyle(fontSize: 32)),
-          const SizedBox(height: 8),
+          const Text('🔗', style: TextStyle(fontSize: 28)),
+          const SizedBox(height: 6),
           Text(
             'Belum ada link',
             style: TextStyle(
               fontFamily: SplashTypography.fontFredoka,
               fontFamilyFallback: SplashTypography.fontFallbackSans,
-              fontSize: 15,
+              fontSize: 14,
               fontWeight: FontWeight.w700,
-              color: SplashColors.white,
+              color: SplashColors.ink,
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 3),
           Text(
             'Buat link NGL pertamamu!',
             style: TextStyle(
               fontFamily: SplashTypography.fontInter,
               fontFamilyFallback: SplashTypography.fontFallbackSans,
               fontSize: 12,
-              color: SplashColors.white.withValues(alpha: 0.6),
+              color: SplashColors.ink.withValues(alpha: 0.6),
             ),
           ),
         ],
@@ -1329,10 +1420,7 @@ class _MainYukButton extends StatelessWidget {
         Positioned(
           top: -11,
           right: 12,
-          child: Transform.rotate(
-            angle: -0.1,
-            child: const PremiumBadge(),
-          ),
+          child: Transform.rotate(angle: -0.1, child: const PremiumBadge()),
         ),
       ],
     );

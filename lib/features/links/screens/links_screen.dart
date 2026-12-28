@@ -3,6 +3,9 @@ import 'package:mobile/core/constants/colors.dart';
 import 'package:mobile/core/constants/typography.dart';
 import 'package:mobile/features/inbox/repository/message_repository.dart';
 import 'package:mobile/features/links/widgets/link_card.dart';
+import 'package:mobile/features/moment/repository/moment_repository.dart';
+import 'package:mobile/features/moment/screens/moment_inbox_screen.dart';
+import 'package:mobile/features/moment/widgets/moment_link_card.dart';
 import 'package:mobile/features/ngl_create/models/ngl_draft.dart';
 import 'package:mobile/features/ngl_create/repository/ngl_repository.dart';
 import 'package:mobile/features/ngl_create/screens/buat_ngl_screen.dart';
@@ -14,6 +17,7 @@ import 'package:mobile/features/ngl_create/state/ngl_create_controller.dart';
 class LinksScreen extends StatefulWidget {
   final NglRepository repository;
   final MessageRepository? messageRepository;
+  final MomentRepository? momentRepository;
   final ImagePickerService? imagePickerService;
   final String username;
   final VoidCallback onCreateNgl;
@@ -23,6 +27,7 @@ class LinksScreen extends StatefulWidget {
     super.key,
     required this.repository,
     this.messageRepository,
+    this.momentRepository,
     this.imagePickerService,
     this.username = 'solvera',
     required this.onCreateNgl,
@@ -154,18 +159,25 @@ class _LinksScreenState extends State<LinksScreen>
             child: Stack(
               children: [
                 Positioned.fill(
-                  child: CustomPaint(
-                    painter: const _LinksGridPainter(),
-                  ),
+                  child: CustomPaint(painter: const _LinksGridPainter()),
                 ),
                 SafeArea(
                   bottom: false,
                   child: ListenableBuilder(
-                    listenable: Listenable.merge([widget.repository, _msgRepo]),
+                    listenable: Listenable.merge([
+                      widget.repository,
+                      _msgRepo,
+                      if (widget.momentRepository != null)
+                        widget.momentRepository!,
+                    ]),
                     builder: (context, _) {
                       final items = widget.repository.ngls;
+                      final moments =
+                          widget.momentRepository?.moments ?? const [];
                       final activeCount = widget.repository.activeNglCount;
                       final msgRepo = _msgRepo;
+                      final hasAnyLinks =
+                          items.isNotEmpty || moments.isNotEmpty;
 
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -245,8 +257,9 @@ class _LinksScreenState extends State<LinksScreen>
                                 fontFamilyFallback:
                                     SplashTypography.fontFallbackSans,
                                 fontSize: 13,
-                                color:
-                                    SplashColors.white.withValues(alpha: 0.88),
+                                color: SplashColors.white.withValues(
+                                  alpha: 0.88,
+                                ),
                               ),
                             ),
                           ),
@@ -255,45 +268,66 @@ class _LinksScreenState extends State<LinksScreen>
                           Expanded(
                             child: widget.isLoading
                                 ? _buildLoadingState()
-                                : items.isEmpty
-                                    ? _buildEmptyState()
-                                    : ListView.separated(
-                                        physics:
-                                            const BouncingScrollPhysics(),
-                                        padding: const EdgeInsets.fromLTRB(
-                                          18,
-                                          2,
-                                          18,
-                                          116,
-                                        ),
-                                        itemCount: items.length,
-                                        separatorBuilder: (_, _) =>
-                                            const SizedBox(height: 12),
-                                        itemBuilder: (context, index) {
-                                          final ngl = items[index];
-                                          return LinkCard(
-                                            key: ValueKey(ngl.id),
-                                            ngl: ngl,
-                                            messageCount:
-                                                msgRepo.messageCountForNgl(ngl.id),
-                                            newMessageCount:
-                                                msgRepo.unreadCountForNgl(ngl.id),
-                                            onToggleActive: () => widget
-                                                .repository
-                                                .toggleActive(ngl.id),
-                                            onEditDesign: () =>
-                                                _openEditDesign(context, ngl),
-                                            onEditLink: () =>
-                                                _openEditLink(context, ngl),
-                                            onShareRecorded: () => widget
-                                                .repository
-                                                .recordShare(ngl.id),
-                                            onSoftDelete: () => widget
-                                                .repository
-                                                .softDelete(ngl.id),
-                                          );
-                                        },
-                                      ),
+                                : !hasAnyLinks
+                                ? _buildEmptyState()
+                                : ListView.separated(
+                                    physics: const BouncingScrollPhysics(),
+                                    padding: const EdgeInsets.fromLTRB(
+                                      18,
+                                      2,
+                                      18,
+                                      116,
+                                    ),
+                                    itemCount: moments.length + items.length,
+                                    separatorBuilder: (_, _) =>
+                                        const SizedBox(height: 12),
+                                    itemBuilder: (context, index) {
+                                      if (index < moments.length) {
+                                        final moment = moments[index];
+                                        final momentRepo =
+                                            widget.momentRepository!;
+                                        return MomentLinkCard(
+                                          key: ValueKey('moment-${moment.id}'),
+                                          item: moment,
+                                          onOpenWishes: () {
+                                            Navigator.of(
+                                              context,
+                                              rootNavigator: true,
+                                            ).push<void>(
+                                              MaterialPageRoute<void>(
+                                                builder: (_) =>
+                                                    MomentInboxScreen(
+                                                      momentId: moment.id,
+                                                      repository: momentRepo,
+                                                    ),
+                                              ),
+                                            );
+                                          },
+                                          onDelete: () => momentRepo
+                                              .deleteMoment(moment.id),
+                                        );
+                                      }
+                                      final ngl = items[index - moments.length];
+                                      return LinkCard(
+                                        key: ValueKey(ngl.id),
+                                        ngl: ngl,
+                                        messageCount: msgRepo
+                                            .messageCountForNgl(ngl.id),
+                                        newMessageCount: msgRepo
+                                            .unreadCountForNgl(ngl.id),
+                                        onToggleActive: () => widget.repository
+                                            .toggleActive(ngl.id),
+                                        onEditDesign: () =>
+                                            _openEditDesign(context, ngl),
+                                        onEditLink: () =>
+                                            _openEditLink(context, ngl),
+                                        onShareRecorded: () => widget.repository
+                                            .recordShare(ngl.id),
+                                        onSoftDelete: () => widget.repository
+                                            .softDelete(ngl.id),
+                                      );
+                                    },
+                                  ),
                           ),
                         ],
                       );

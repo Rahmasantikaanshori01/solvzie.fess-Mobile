@@ -24,7 +24,10 @@ class _PremiumHeroArtPainter extends CustomPainter {
     final s = math.min(sx, sy);
 
     canvas.save();
-    canvas.translate((size.width - 132.0 * s) / 2, (size.height - 144.0 * s) / 2);
+    canvas.translate(
+      (size.width - 132.0 * s) / 2,
+      (size.height - 144.0 * s) / 2,
+    );
     canvas.scale(s, s);
 
     // 1. Ground shadow ellipse: cx=75, cy=115, rx=42, ry=9, fill=#6e45a4, opacity=.18
@@ -511,11 +514,7 @@ class _PremiumCrownPainter extends CustomPainter {
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         stops: [0.0, 0.48, 1.0],
-        colors: [
-          Color(0xFFFFF5A5),
-          Color(0xFFFFDA59),
-          Color(0xFFF6A522),
-        ],
+        colors: [Color(0xFFFFF5A5), Color(0xFFFFDA59), Color(0xFFF6A522)],
       ).createShader(const Rect.fromLTWH(24, 18, 132, 95));
     canvas.drawPath(facePath, facePaint);
     canvas.drawPath(
@@ -576,11 +575,7 @@ class _PremiumCrownPainter extends CustomPainter {
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         stops: [0.0, 0.54, 1.0],
-        colors: [
-          Color(0xFFFFF3A2),
-          Color(0xFFFFCB41),
-          Color(0xFFE59013),
-        ],
+        colors: [Color(0xFFFFF3A2), Color(0xFFFFCB41), Color(0xFFE59013)],
       ).createShader(const Rect.fromLTWH(42, 104, 96, 27));
     canvas.drawPath(bandPath, bandPaint);
     canvas.drawPath(
@@ -622,11 +617,7 @@ class _PremiumCrownPainter extends CustomPainter {
             center: Alignment(-0.3, -0.5),
             radius: 0.78,
             stops: [0.0, 0.59, 1.0],
-            colors: [
-              Color(0xFFFFF7BD),
-              Color(0xFFFFD254),
-              Color(0xFFEC9615),
-            ],
+            colors: [Color(0xFFFFF7BD), Color(0xFFFFD254), Color(0xFFEC9615)],
           ).createShader(Rect.fromCircle(center: c, radius: 10)),
       );
     }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mobile/core/constants/colors.dart';
 import 'package:mobile/core/constants/typography.dart';
+import 'package:mobile/features/premium/repository/membership_repository.dart';
 import 'package:mobile/features/premium/screens/premium_screen.dart';
 import 'package:mobile/features/profile/repository/account_repository.dart';
 import 'package:mobile/features/profile/screens/about_screen.dart';
@@ -17,8 +18,13 @@ import 'package:mobile/features/profile/widgets/shared_account_note.dart';
 /// 3. Notifikasi toggle
 class SettingsSection extends StatefulWidget {
   final ProfileNotifier notifier;
+  final MembershipRepository? membershipRepository;
 
-  const SettingsSection({super.key, required this.notifier});
+  const SettingsSection({
+    super.key,
+    required this.notifier,
+    this.membershipRepository,
+  });
 
   @override
   State<SettingsSection> createState() => _SettingsSectionState();
@@ -43,8 +49,9 @@ class _SettingsSectionState extends State<SettingsSection> {
   @override
   void initState() {
     super.initState();
-    _usernameCtrl =
-        TextEditingController(text: widget.notifier.account.username);
+    _usernameCtrl = TextEditingController(
+      text: widget.notifier.account.username,
+    );
     _emailCtrl = TextEditingController(text: widget.notifier.account.email);
 
     for (final node in [
@@ -169,7 +176,9 @@ class _SettingsSectionState extends State<SettingsSection> {
                 onTap: () {
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      builder: (_) => const PremiumScreen(),
+                      builder: (_) => PremiumScreen(
+                        membershipRepository: widget.membershipRepository,
+                      ),
                     ),
                   );
                 },
@@ -194,9 +203,10 @@ class _SettingsSectionState extends State<SettingsSection> {
   }
 
   Widget _buildEditProfilBody(ProfileNotifier notifier) {
-    final bool usernameValid = _usernameCtrl.text.trim().length >= 3 &&
-        notifier.usernameError == null;
-    final bool emailValid = isValidAccountEmail(_emailCtrl.text.trim()) &&
+    final bool usernameValid =
+        _usernameCtrl.text.trim().length >= 3 && notifier.usernameError == null;
+    final bool emailValid =
+        isValidAccountEmail(_emailCtrl.text.trim()) &&
         notifier.emailError == null;
 
     return Padding(
@@ -268,7 +278,8 @@ class _SettingsSectionState extends State<SettingsSection> {
             controller: _newPassCtrl,
             focusNode: _newPassFocus,
             error: notifier.newPasswordError,
-            isValid: _newPassCtrl.text.length >= 6 &&
+            isValid:
+                _newPassCtrl.text.length >= 6 &&
                 notifier.newPasswordError == null,
             visibilityResetTick: _passwordResetTick,
             onChanged: (_) {
@@ -283,7 +294,8 @@ class _SettingsSectionState extends State<SettingsSection> {
             controller: _confirmPassCtrl,
             focusNode: _confirmPassFocus,
             error: notifier.confirmPasswordError,
-            isValid: _confirmPassCtrl.text.isNotEmpty &&
+            isValid:
+                _confirmPassCtrl.text.isNotEmpty &&
                 _confirmPassCtrl.text == _newPassCtrl.text &&
                 notifier.confirmPasswordError == null,
             visibilityResetTick: _passwordResetTick,

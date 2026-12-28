@@ -1,135 +1,38 @@
 import 'package:flutter/foundation.dart';
+import 'package:mobile/features/premium/models/membership_models.dart';
 
-enum PremiumPlan { mingguan, bulanan, tahunan }
-
-enum PaymentMethod { bank, qris }
-
-enum PremiumOrderStatus { pending, approved }
-
-extension PremiumPlanX on PremiumPlan {
-  String get label {
-    switch (this) {
-      case PremiumPlan.mingguan:
-        return 'Mingguan';
-      case PremiumPlan.bulanan:
-        return 'Bulanan';
-      case PremiumPlan.tahunan:
-        return 'Tahunan';
-    }
-  }
-
-  String get priceText => 'Rp 0';
-}
-
-extension PaymentMethodX on PaymentMethod {
-  String get label {
-    switch (this) {
-      case PaymentMethod.bank:
-        return 'Transfer Bank';
-      case PaymentMethod.qris:
-        return 'QRIS';
-    }
-  }
-
-  String get description {
-    switch (this) {
-      case PaymentMethod.bank:
-        return 'Transfer melalui rekening bank.';
-      case PaymentMethod.qris:
-        return 'Pindai kode QR untuk pembayaran.';
-    }
-  }
-
-  String get availabilityNote {
-    switch (this) {
-      case PaymentMethod.bank:
-        return 'Nomor rekening belum tersedia.';
-      case PaymentMethod.qris:
-        return 'Kode QR pembayaran belum tersedia.';
-    }
-  }
-
-  String get simulationInstruction {
-    switch (this) {
-      case PaymentMethod.bank:
-        return 'Untuk simulasi Transfer Bank, jangan transfer uang. Pilih gambar contoh di bawah.';
-      case PaymentMethod.qris:
-        return 'Untuk simulasi QRIS, tidak ada kode yang perlu dipindai. Pilih gambar contoh di bawah.';
-    }
-  }
-}
-
-class PremiumOrder {
-  final PremiumPlan plan;
-  final PaymentMethod method;
-  final String proofName;
-  final DateTime date;
-  final PremiumOrderStatus status;
-
-  const PremiumOrder({
-    required this.plan,
-    required this.method,
-    required this.proofName,
-    required this.date,
-    required this.status,
-  });
-
-  PremiumOrder copyWith({PremiumOrderStatus? status}) {
-    return PremiumOrder(
-      plan: plan,
-      method: method,
-      proofName: proofName,
-      date: date,
-      status: status ?? this.status,
-    );
-  }
-}
-
-/// Client-side state controller for the Premium simulation flow from Figma.
+/// UI selection state for the Premium pricing screen (`WEEK` or `MONTH`).
 ///
-/// Kept separate from Backend API repositories because Premium endpoints are
-/// not yet implemented in the Laravel backend.
-class PremiumController extends ChangeNotifier {
-  PremiumController._();
+/// Membership activation and order approval are controlled exclusively by the
+/// Laravel Backend Admin; no client-side approval simulation exists.
+class PremiumSelectionController extends ChangeNotifier {
+  String _selectedPlanCode = 'MONTH';
 
-  static final PremiumController instance = PremiumController._();
+  String get selectedPlanCode => _selectedPlanCode;
 
-  PremiumPlan _selectedPlan = PremiumPlan.bulanan;
-  PremiumOrder? _order;
-
-  PremiumPlan get selectedPlan => _selectedPlan;
-  PremiumOrder? get order => _order;
-  bool get isPremium => _order?.status == PremiumOrderStatus.approved;
-
-  void selectPlan(PremiumPlan plan) {
-    if (_order != null) return;
-    _selectedPlan = plan;
+  void selectPlanCode(String code) {
+    final normalized = code.trim().toUpperCase();
+    if (normalized != 'WEEK' && normalized != 'MONTH') return;
+    if (_selectedPlanCode == normalized) return;
+    _selectedPlanCode = normalized;
     notifyListeners();
   }
 
-  void submitOrder({
-    required PaymentMethod method,
-    required String proofName,
-  }) {
-    _order = PremiumOrder(
-      plan: _selectedPlan,
-      method: method,
-      proofName: proofName,
-      date: DateTime.now(),
-      status: PremiumOrderStatus.pending,
+  MembershipPlanModel resolveSelectedPlan(List<MembershipPlanModel> plans) {
+    for (final plan in plans) {
+      if (plan.code.toUpperCase() == _selectedPlanCode && plan.isPurchasable) {
+        return plan;
+      }
+    }
+    for (final plan in plans) {
+      if (plan.isPurchasable) return plan;
+    }
+    return const MembershipPlanModel(
+      code: 'MONTH',
+      name: 'Month',
+      price: 35000,
+      durationDays: 30,
+      isPurchasable: true,
     );
-    notifyListeners();
-  }
-
-  void simulateApprove() {
-    if (_order == null || _order!.status == PremiumOrderStatus.approved) return;
-    _order = _order!.copyWith(status: PremiumOrderStatus.approved);
-    notifyListeners();
-  }
-
-  void resetForTest() {
-    _selectedPlan = PremiumPlan.bulanan;
-    _order = null;
-    notifyListeners();
   }
 }

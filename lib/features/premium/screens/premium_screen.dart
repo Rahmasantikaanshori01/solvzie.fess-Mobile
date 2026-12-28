@@ -1,17 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:mobile/core/constants/typography.dart';
+import 'package:mobile/features/premium/models/membership_models.dart';
+import 'package:mobile/features/premium/repository/membership_repository.dart';
 import 'package:mobile/features/premium/screens/premium_flow_screens.dart';
 import 'package:mobile/features/premium/state/premium_controller.dart';
 import 'package:mobile/features/premium/widgets/premium_artwork.dart';
 import 'package:mobile/features/splash/widgets/fish_painter.dart';
 
-/// Pixel-faithful reproduction of the Premium Pricing screen from
-/// `DesignMobileNew/src/App.tsx` (lines 1914–2005).
-class PremiumScreen extends StatelessWidget {
-  final PremiumController? controller;
+/// Pixel-faithful reproduction of the Premium Pricing screen backed by
+/// [MembershipRepository] (`GET /api/v1/membership/plans`, `/membership`, `/premium-orders`).
+class PremiumScreen extends StatefulWidget {
+  final MembershipRepository? membershipRepository;
 
-  const PremiumScreen({super.key, this.controller});
+  const PremiumScreen({super.key, this.membershipRepository});
 
+  @override
+  State<PremiumScreen> createState() => _PremiumScreenState();
+}
+
+class _PremiumScreenState extends State<PremiumScreen> {
   static const Color _bgTeal = Color(0xFF1B5F78);
   static const Color _outerTeal = Color(0xFF0E4659);
   static const Color _ink = Color(0xFF281940);
@@ -37,8 +44,7 @@ class PremiumScreen extends StatelessWidget {
     ),
     _PremiumFeatureItem(
       title: 'Kartu Momen',
-      description:
-          'Bikin kartu ulang tahun atau momen spesial, teman tinggal kirim ucapan.',
+      description: 'Bikin kartu ulang tahun atau momen spesial, teman tinggal kirim ucapan.',
       glyph: PremiumGlyph.gift,
       bg: Color(0xFFFBE0ED),
       fg: Color(0xFF8A2C58),
@@ -52,17 +58,62 @@ class PremiumScreen extends StatelessWidget {
     ),
     _PremiumFeatureItem(
       title: 'Request Lagu',
-      description:
-          'Pengirim bisa request lagu yang terputar beberapa detik di pesannya.',
+      description: 'Pengirim bisa request lagu yang terputar beberapa detik di pesannya.',
       glyph: PremiumGlyph.music,
       bg: Color(0xFFFFE5CB),
       fg: Color(0xFF873F15),
     ),
   ];
 
+  final PremiumSelectionController _selection = PremiumSelectionController();
+
+  MembershipRepository get _repo =>
+      widget.membershipRepository ?? MockMembershipRepository.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadInitialData();
+  }
+
+  @override
+  void dispose() {
+    _selection.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadInitialData() async {
+    try {
+      await Future.wait([
+        _repo.fetchPlans().catchError((_) => _repo.plans),
+        _repo.refreshMembership(),
+        _repo.fetchOrders(),
+      ]);
+    } catch (_) {}
+  }
+
+  List<MembershipPlanModel> _orderedPlans(List<MembershipPlanModel> source) {
+    final list = source.isNotEmpty ? source : kDefaultMembershipPlans;
+    MembershipPlanModel findOrFallback(
+      String code,
+      MembershipPlanModel fallback,
+    ) {
+      for (final p in list) {
+        if (p.code.toUpperCase() == code) return p;
+      }
+      return fallback;
+    }
+
+    return [
+      findOrFallback('FREE', kDefaultMembershipPlans[0]),
+      findOrFallback('WEEK', kDefaultMembershipPlans[1]),
+      findOrFallback('MONTH', kDefaultMembershipPlans[2]),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
-    final ctrl = controller ?? PremiumController.instance;
+    final repo = _repo;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final compositionWidth = screenWidth > 430.0 ? 430.0 : screenWidth;
     final bool isNarrow = compositionWidth < 380.0;
@@ -78,12 +129,7 @@ class PremiumScreen extends StatelessWidget {
             decoration: BoxDecoration(
               color: _bgTeal,
               boxShadow: screenWidth > 430.0
-                  ? const [
-                      BoxShadow(
-                        color: Color(0xFF082D3D),
-                        blurRadius: 60,
-                      ),
-                    ]
+                  ? const [BoxShadow(color: Color(0xFF082D3D), blurRadius: 60)]
                   : null,
             ),
             child: Stack(
@@ -94,9 +140,16 @@ class PremiumScreen extends StatelessWidget {
                 ),
                 // Main layout: scrollable body + sticky bottom footer
                 ListenableBuilder(
-                  listenable: ctrl,
+                  listenable: Listenable.merge([repo, _selection]),
                   builder: (context, _) {
-                    final order = ctrl.order;
+                    final plans = _orderedPlans(repo.plans);
+                    final pendingOrder = repo.pendingOrder;
+                    final latestOrder = repo.orders.isNotEmpty
+                        ? repo.orders.first
+                        : null;
+                    final selectedPlan = _selection.resolveSelectedPlan(plans);
+                    final bool isUsingFree = !repo.membership.isActivePremium;
+
                     return Column(
                       children: [
                         Expanded(
@@ -104,13 +157,19 @@ class PremiumScreen extends StatelessWidget {
                             bottom: false,
                             child: SingleChildScrollView(
                               physics: const BouncingScrollPhysics(),
-                              padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                              padding: const EdgeInsets.fromLTRB(
+                                16,
+                                14,
+                                16,
+                                16,
+                              ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
                                   // 1. Header: Back | solvzie.fess / PREMIUM / PAKET | Close
                                   Row(
-                                    crossAxisAlignment: CrossAxisAlignment.center,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.center,
                                     children: [
                                       _RoundHeaderButton(
                                         icon: Icons.chevron_left_rounded,
@@ -136,8 +195,9 @@ class PremiumScreen extends StatelessWidget {
                                                     TextSpan(
                                                       text: '.',
                                                       style: TextStyle(
-                                                        color:
-                                                            Color(0xFFF9A8C4),
+                                                        color: Color(
+                                                          0xFFF9A8C4,
+                                                        ),
                                                       ),
                                                     ),
                                                     TextSpan(text: 'fess'),
@@ -173,28 +233,33 @@ class PremiumScreen extends StatelessWidget {
                                                     fontWeight: FontWeight.w700,
                                                     letterSpacing:
                                                         -titleFontSize * 0.045,
-                                                    color:
-                                                        const Color(0xFF8DF0BC),
+                                                    color: const Color(
+                                                      0xFF8DF0BC,
+                                                    ),
                                                     shadows: const [
                                                       Shadow(
                                                         offset: Offset(0, 1),
-                                                        color:
-                                                            Color(0xFF4CC38A),
+                                                        color: Color(
+                                                          0xFF4CC38A,
+                                                        ),
                                                       ),
                                                       Shadow(
                                                         offset: Offset(0, 2),
-                                                        color:
-                                                            Color(0xFF4CC38A),
+                                                        color: Color(
+                                                          0xFF4CC38A,
+                                                        ),
                                                       ),
                                                       Shadow(
                                                         offset: Offset(0, 4),
-                                                        color:
-                                                            Color(0xFF21765F),
+                                                        color: Color(
+                                                          0xFF21765F,
+                                                        ),
                                                       ),
                                                       Shadow(
                                                         offset: Offset(0, 6),
-                                                        color:
-                                                            Color(0xFF154454),
+                                                        color: Color(
+                                                          0xFF154454,
+                                                        ),
                                                       ),
                                                     ],
                                                   ),
@@ -206,25 +271,28 @@ class PremiumScreen extends StatelessWidget {
                                                   angle:
                                                       -3.0 * 3.14159265 / 180,
                                                   child: Container(
-                                                    padding: const EdgeInsets
-                                                        .symmetric(
-                                                      horizontal: 12,
-                                                      vertical: 2,
-                                                    ),
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 12,
+                                                          vertical: 2,
+                                                        ),
                                                     decoration: BoxDecoration(
                                                       color: const Color(
-                                                          0xFF8C24A0),
+                                                        0xFF8C24A0,
+                                                      ),
                                                       borderRadius:
                                                           BorderRadius.circular(
-                                                              999),
+                                                            999,
+                                                          ),
                                                       border: Border.all(
                                                         color: Colors.white,
                                                         width: 1.5,
                                                       ),
                                                       boxShadow: const [
                                                         BoxShadow(
-                                                          color:
-                                                              Color(0xFF52206E),
+                                                          color: Color(
+                                                            0xFF52206E,
+                                                          ),
                                                           offset: Offset(0, 2),
                                                           blurRadius: 0,
                                                         ),
@@ -313,27 +381,29 @@ class PremiumScreen extends StatelessWidget {
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
                                               Transform.rotate(
-                                                angle:
-                                                    -3.0 * 3.14159265 / 180,
+                                                angle: -3.0 * 3.14159265 / 180,
                                                 child: Container(
-                                                  padding: const EdgeInsets
-                                                      .symmetric(
-                                                    horizontal: 10,
-                                                    vertical: 4,
-                                                  ),
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 10,
+                                                        vertical: 4,
+                                                      ),
                                                   decoration: BoxDecoration(
-                                                    color:
-                                                        const Color(0xFF6433B0),
+                                                    color: const Color(
+                                                      0xFF6433B0,
+                                                    ),
                                                     borderRadius:
                                                         BorderRadius.circular(
-                                                            999),
+                                                          999,
+                                                        ),
                                                     border: Border.all(
                                                       color: Colors.white,
                                                     ),
                                                     boxShadow: const [
                                                       BoxShadow(
-                                                        color:
-                                                            Color(0xFFC2A2ED),
+                                                        color: Color(
+                                                          0xFFC2A2ED,
+                                                        ),
                                                         offset: Offset(0, 2),
                                                         blurRadius: 0,
                                                       ),
@@ -400,7 +470,11 @@ class PremiumScreen extends StatelessWidget {
                                   // 3. Features Card (5 benefits with exact line-art glyphs)
                                   Container(
                                     padding: const EdgeInsets.fromLTRB(
-                                        14, 10, 14, 4),
+                                      14,
+                                      10,
+                                      14,
+                                      4,
+                                    ),
                                     decoration: BoxDecoration(
                                       color: Colors.white,
                                       borderRadius: BorderRadius.circular(24),
@@ -458,12 +532,15 @@ class PremiumScreen extends StatelessWidget {
                                           ],
                                         ),
                                         const SizedBox(height: 4),
-                                        for (int i = 0;
-                                            i < _features.length;
-                                            i++) ...[
+                                        for (
+                                          int i = 0;
+                                          i < _features.length;
+                                          i++
+                                        ) ...[
                                           Padding(
                                             padding: const EdgeInsets.symmetric(
-                                                vertical: 6),
+                                              vertical: 6,
+                                            ),
                                             child: Row(
                                               crossAxisAlignment:
                                                   CrossAxisAlignment.center,
@@ -476,10 +553,12 @@ class PremiumScreen extends StatelessWidget {
                                                     shape: BoxShape.circle,
                                                     border: Border(
                                                       bottom: BorderSide(
-                                                        color: const Color(
-                                                                0xFF26124F)
-                                                            .withValues(
-                                                                alpha: 0.09),
+                                                        color:
+                                                            const Color(
+                                                              0xFF26124F,
+                                                            ).withValues(
+                                                              alpha: 0.09,
+                                                            ),
                                                         width: 2,
                                                       ),
                                                     ),
@@ -588,7 +667,8 @@ class PremiumScreen extends StatelessWidget {
                                             width: 48,
                                             height: 28,
                                             child: CustomPaint(
-                                                painter: FishPainter()),
+                                              painter: FishPainter(),
+                                            ),
                                           ),
                                         ),
                                       ),
@@ -596,27 +676,78 @@ class PremiumScreen extends StatelessWidget {
                                   ),
                                   const SizedBox(height: 14),
 
-                                  // 5. Three plan cards (Mingguan / Bulanan / Tahunan)
+                                  // 5. Three plan cards (FREE / WEEK / MONTH)
                                   Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
-                                      for (int i = 0;
-                                          i < PremiumPlan.values.length;
-                                          i++) ...[
+                                      for (
+                                        int i = 0;
+                                        i < plans.length;
+                                        i++
+                                      ) ...[
                                         Expanded(
                                           child: _PlanCard(
-                                            plan: PremiumPlan.values[i],
-                                            selected: ctrl.selectedPlan ==
-                                                PremiumPlan.values[i],
-                                            disabled: order != null,
-                                            onTap: () => ctrl.selectPlan(
-                                                PremiumPlan.values[i]),
+                                            plan: plans[i],
+                                            selected:
+                                                plans[i].isPurchasable &&
+                                                selectedPlan.code ==
+                                                    plans[i].code,
+                                            isCurrentFree:
+                                                plans[i].isFree && isUsingFree,
+                                            disabled:
+                                                !plans[i].isPurchasable ||
+                                                pendingOrder != null,
+                                            onTap: () => _selection
+                                                .selectPlanCode(plans[i].code),
                                           ),
                                         ),
-                                        if (i < PremiumPlan.values.length - 1)
+                                        if (i < plans.length - 1)
                                           const SizedBox(width: 8),
                                       ],
                                     ],
                                   ),
+
+                                  if (latestOrder != null &&
+                                      pendingOrder == null) ...[
+                                    const SizedBox(height: 12),
+                                    Align(
+                                      alignment: Alignment.center,
+                                      child: TextButton.icon(
+                                        onPressed: () {
+                                          Navigator.of(context).push(
+                                            MaterialPageRoute<void>(
+                                              builder: (_) =>
+                                                  PremiumStatusScreen(
+                                                    repository: repo,
+                                                    orderId: latestOrder.id,
+                                                  ),
+                                            ),
+                                          );
+                                        },
+                                        icon: const Icon(
+                                          Icons.receipt_long_rounded,
+                                          size: 16,
+                                          color: Color(0xFF8DF0BC),
+                                        ),
+                                        label: const Text(
+                                          'Lihat Status Pesanan Terakhir',
+                                          style: TextStyle(
+                                            fontFamily:
+                                                SplashTypography.fontInter,
+                                            fontFamilyFallback: SplashTypography
+                                                .fontFallbackSans,
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
+                                            color: Color(0xFF8DF0BC),
+                                            decoration:
+                                                TextDecoration.underline,
+                                            decorationColor: Color(0xFF8DF0BC),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ],
                               ),
                             ),
@@ -645,22 +776,27 @@ class PremiumScreen extends StatelessWidget {
                             ],
                           ),
                           child: PremiumPrimaryButton(
-                            label:
-                                order != null ? 'Status Pesanan' : 'Lanjutkan',
+                            label: pendingOrder != null
+                                ? 'Status Pesanan'
+                                : 'Lanjutkan',
                             trailingIcon: Icons.chevron_right_rounded,
                             onPressed: () {
-                              if (order != null) {
+                              if (pendingOrder != null) {
                                 Navigator.of(context).push(
                                   MaterialPageRoute<void>(
-                                    builder: (_) =>
-                                        PremiumStatusScreen(controller: ctrl),
+                                    builder: (_) => PremiumStatusScreen(
+                                      repository: repo,
+                                      orderId: pendingOrder.id,
+                                    ),
                                   ),
                                 );
                               } else {
                                 Navigator.of(context).push(
                                   MaterialPageRoute<void>(
-                                    builder: (_) =>
-                                        PremiumCheckoutScreen(controller: ctrl),
+                                    builder: (_) => PremiumCheckoutScreen(
+                                      repository: repo,
+                                      plan: selectedPlan,
+                                    ),
                                   ),
                                 );
                               }
@@ -724,9 +860,7 @@ class _RoundHeaderButton extends StatelessWidget {
             height: 44,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.65),
-              ),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.65)),
               boxShadow: const [
                 BoxShadow(
                   color: Color(0xFF103C50),
@@ -744,23 +878,34 @@ class _RoundHeaderButton extends StatelessWidget {
 }
 
 class _PlanCard extends StatelessWidget {
-  final PremiumPlan plan;
+  final MembershipPlanModel plan;
   final bool selected;
+  final bool isCurrentFree;
   final bool disabled;
   final VoidCallback onTap;
 
   const _PlanCard({
     required this.plan,
     required this.selected,
+    required this.isCurrentFree,
     required this.disabled,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final isPopular = plan == PremiumPlan.bulanan;
-    final Color cardColor =
-        isPopular ? const Color(0xFFF0EAFF) : const Color(0xFFFFFFFF);
+    final bool isFree = plan.isFree;
+    final bool isMonth = plan.code.toUpperCase() == 'MONTH';
+    final Color cardColor = isMonth
+        ? const Color(0xFFF0EAFF)
+        : const Color(0xFFFFFFFF);
+    final Color borderColor = isFree
+        ? (isCurrentFree ? const Color(0xFF38BD83) : const Color(0xFFC4B5DF))
+        : (selected ? const Color(0xFF7C5CFC) : const Color(0xFFD946EF));
+
+    final String durationText = plan.durationDays > 0
+        ? '${plan.durationDays} hari'
+        : 'Gratis';
 
     return Stack(
       clipBehavior: Clip.none,
@@ -771,12 +916,7 @@ class _PlanCard extends StatelessWidget {
           decoration: BoxDecoration(
             color: cardColor,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: selected
-                  ? const Color(0xFF7C5CFC)
-                  : const Color(0xFFD946EF),
-              width: 3,
-            ),
+            border: Border.all(color: borderColor, width: 3),
             boxShadow: const [
               BoxShadow(
                 color: Color(0xFF123F57),
@@ -793,55 +933,102 @@ class _PlanCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(15),
               child: Container(
                 width: double.infinity,
-                constraints: const BoxConstraints(minHeight: 84),
-                padding: const EdgeInsets.fromLTRB(4, 10, 4, 6),
+                constraints: const BoxConstraints(minHeight: 94),
+                padding: const EdgeInsets.fromLTRB(5, 10, 5, 8),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Container(
-                      width: 17,
-                      height: 17,
-                      decoration: BoxDecoration(
-                        color: selected
-                            ? const Color(0xFF6036C3)
-                            : Colors.transparent,
-                        shape: BoxShape.circle,
-                        border: Border.all(
+                    if (isFree)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isCurrentFree
+                              ? const Color(0xFFD3F7E6)
+                              : const Color(0xFFF3EEFA),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          isCurrentFree ? 'Sedang Digunakan' : 'Gratis',
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: SplashTypography.fontInter,
+                            fontFamilyFallback:
+                                SplashTypography.fontFallbackSans,
+                            fontSize: 9.5,
+                            height: 1.1,
+                            fontWeight: FontWeight.w700,
+                            color: isCurrentFree
+                                ? const Color(0xFF136047)
+                                : const Color(0xFF53436A),
+                          ),
+                        ),
+                      )
+                    else
+                      Container(
+                        width: 17,
+                        height: 17,
+                        decoration: BoxDecoration(
                           color: selected
                               ? const Color(0xFF6036C3)
-                              : const Color(0xFF917DB2),
+                              : Colors.transparent,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: selected
+                                ? const Color(0xFF6036C3)
+                                : const Color(0xFF917DB2),
+                          ),
                         ),
+                        child: selected
+                            ? const Icon(
+                                Icons.check_rounded,
+                                size: 12,
+                                color: Colors.white,
+                              )
+                            : null,
                       ),
-                      child: selected
-                          ? const Icon(
-                              Icons.check_rounded,
-                              size: 12,
-                              color: Colors.white,
-                            )
-                          : null,
-                    ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 4),
                     Text(
-                      plan.label,
+                      plan.code,
                       style: const TextStyle(
                         fontFamily: SplashTypography.fontInter,
                         fontFamilyFallback: SplashTypography.fontFallbackSans,
-                        fontSize: 14,
+                        fontSize: 13.5,
                         height: 1.0,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
                         color: Color(0xFF281940),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        plan.formattedPrice,
+                        maxLines: 1,
+                        style: const TextStyle(
+                          fontFamily: SplashTypography.fontFredoka,
+                          fontFamilyFallback: SplashTypography.fontFallbackSans,
+                          fontSize: 20,
+                          height: 1.0,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF281940),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      plan.priceText,
+                      durationText,
                       style: const TextStyle(
-                        fontFamily: SplashTypography.fontFredoka,
+                        fontFamily: SplashTypography.fontInter,
                         fontFamilyFallback: SplashTypography.fontFallbackSans,
-                        fontSize: 24,
-                        height: 1.0,
+                        fontSize: 11,
+                        height: 1.1,
                         fontWeight: FontWeight.w600,
-                        color: Color(0xFF281940),
+                        color: Color(0xFF53436A),
                       ),
                     ),
                   ],
@@ -850,14 +1037,16 @@ class _PlanCard extends StatelessWidget {
             ),
           ),
         ),
-        if (isPopular)
+        if (isMonth)
           Positioned(
             top: -10,
             child: Transform.rotate(
               angle: -3.0 * 3.14159265 / 180,
               child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 6,
+                  vertical: 2.5,
+                ),
                 decoration: BoxDecoration(
                   color: const Color(0xFF8C24A0),
                   borderRadius: BorderRadius.circular(999),
@@ -945,11 +1134,7 @@ class PremiumPrimaryButton extends StatelessWidget {
                 if (trailingIcon != null)
                   Positioned(
                     right: 16,
-                    child: Icon(
-                      trailingIcon,
-                      color: Colors.white,
-                      size: 26,
-                    ),
+                    child: Icon(trailingIcon, color: Colors.white, size: 26),
                   ),
               ],
             ),

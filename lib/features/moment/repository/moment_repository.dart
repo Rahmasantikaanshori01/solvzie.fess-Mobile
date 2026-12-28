@@ -1,0 +1,192 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:mobile/features/moment/models/moment_models.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+const String kMomentsStorageKeyPrefix = 'solvzie_moments_v1_';
+
+/// Repository contract for Kartu Ucapan (Moment Cards) and their wishes.
+///
+/// Wishes are strictly scoped per card ID and completely separated from
+/// Menfess & Songfess (`NglRepository` / `MessageRepository`).
+///
+/// Note: The Laravel backend currently has no `/api/v1/moments` endpoints, so
+/// [LocalMomentRepository] provides real per-account persistence using
+/// [SharedPreferences] until backend endpoints are added.
+abstract class MomentRepository extends ChangeNotifier {
+  List<MomentCardItem> get moments;
+  String get currentAccountKey;
+
+  MomentCardItem? findById(String id);
+  bool isSlugAvailable(String slug, {String? excludeId});
+
+  Future<void> bindAccount(String accountId);
+  Future<void> addMoment(MomentCardItem item);
+  Future<void> deleteMoment(String id);
+  Future<void> addWish(String momentId, MomentWish wish);
+  Future<void> markWishRead(String momentId, String wishId);
+  Future<void> archiveWish(String momentId, String wishId);
+  void clearSessionCache();
+}
+
+/// Account-isolated persistent implementation backed by [SharedPreferences].
+class LocalMomentRepository extends MomentRepository {
+  static final LocalMomentRepository instance = LocalMomentRepository();
+
+  final SharedPreferences? _injectedPrefs;
+  final List<MomentCardItem> _items = [];
+  String _accountKey = '';
+  bool _loaded = false;
+
+  LocalMomentRepository({SharedPreferences? preferences})
+    : _injectedPrefs = preferences;
+
+  @override
+  List<MomentCardItem> get moments => List.unmodifiable(_items);
+
+  @override
+  String get currentAccountKey => _accountKey;
+
+  @override
+  MomentCardItem? findById(String id) {
+    for (final item in _items) {
+      if (item.id == id) return item;
+    }
+    return null;
+  }
+
+  @override
+  bool isSlugAvailable(String slug, {String? excludeId}) {
+    final normalized = slug.trim().toLowerCase();
+    return !_items.any(
+      (item) => item.id != excludeId && item.slug.toLowerCase() == normalized,
+    );
+  }
+
+  String _storageKeyFor(String accountId) {
+    final safe = accountId.trim().isEmpty ? 'default' : accountId.trim();
+    return '$kMomentsStorageKeyPrefix$safe';
+  }
+
+  Future<SharedPreferences> _getPrefs() async =>
+      _injectedPrefs ?? await SharedPreferences.getInstance();
+
+  @override
+  Future<void> bindAccount(String accountId) async {
+    final nextKey = _storageKeyFor(accountId);
+    if (_loaded && _accountKey == nextKey) return;
+    _accountKey = nextKey;
+    _items.clear();
+    _loaded = false;
+
+    final prefs = await _getPrefs();
+    // Guard against concurrent account switch during async read.
+    if (_accountKey != nextKey) return;
+
+    final raw = prefs.getString(nextKey);
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          for (final entry in decoded) {
+            if (entry is Map<String, dynamic>) {
+              _items.add(MomentCardItem.fromJson(entry));
+            } else if (entry is Map) {
+              _items.add(
+                MomentCardItem.fromJson(Map<String, dynamic>.from(entry)),
+              );
+            }
+          }
+        }
+      } catch (e) {
+        debugPrint('LocalMomentRepository decode error: $e');
+      }
+    }
+    _loaded = true;
+    notifyListeners();
+  }
+
+  Future<void> _persist() async {
+    if (_accountKey.isEmpty) return;
+    final prefs = await _getPrefs();
+    final encoded = jsonEncode(_items.map((e) => e.toJson()).toList());
+    await prefs.setString(_accountKey, encoded);
+  }
+
+  @override
+  Future<void> addMoment(MomentCardItem item) async {
+    if (_accountKey.isEmpty) {
+      await bindAccount(item.ownerId);
+    }
+    _items.insert(0, item);
+    notifyListeners();
+    await _persist();
+  }
+
+  @override
+  Future<void> deleteMoment(String id) async {
+    final before = _items.length;
+    _items.removeWhere((item) => item.id == id);
+    if (_items.length == before) return;
+    notifyListeners();
+    await _persist();
+  }
+
+  @override
+  Future<void> addWish(String momentId, MomentWish wish) async {
+    final idx = _items.indexWhere((item) => item.id == momentId);
+    if (idx == -1) return;
+    final current = _items[idx];
+    final updatedWishes = [wish, ...current.wishes];
+    _items[idx] = current.copyWith(wishes: updatedWishes);
+    notifyListeners();
+    await _persist();
+  }
+
+  @override
+  Future<void> markWishRead(String momentId, String wishId) async {
+    final idx = _items.indexWhere((item) => item.id == momentId);
+    if (idx == -1) return;
+    final current = _items[idx];
+    bool changed = false;
+    final updatedWishes = current.wishes.map((w) {
+      if (w.id == wishId && !w.isRead) {
+        changed = true;
+        return w.copyWith(isRead: true);
+      }
+      return w;
+    }).toList();
+    if (!changed) return;
+    _items[idx] = current.copyWith(wishes: updatedWishes);
+    notifyListeners();
+    await _persist();
+  }
+
+  @override
+  Future<void> archiveWish(String momentId, String wishId) async {
+    final idx = _items.indexWhere((item) => item.id == momentId);
+    if (idx == -1) return;
+    final current = _items[idx];
+    bool changed = false;
+    final updatedWishes = current.wishes.map((w) {
+      if (w.id == wishId && !w.isArchived) {
+        changed = true;
+        return w.copyWith(isArchived: true);
+      }
+      return w;
+    }).toList();
+    if (!changed) return;
+    _items[idx] = current.copyWith(wishes: updatedWishes);
+    notifyListeners();
+    await _persist();
+  }
+
+  @override
+  void clearSessionCache() {
+    _items.clear();
+    _accountKey = '';
+    _loaded = false;
+    notifyListeners();
+  }
+}

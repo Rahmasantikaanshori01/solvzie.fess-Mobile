@@ -9,6 +9,7 @@ import 'package:mobile/features/inbox/repository/message_repository.dart';
 import 'package:mobile/features/inbox/screens/inbox_screen.dart';
 import 'package:mobile/features/inbox/services/story_export_service.dart';
 import 'package:mobile/features/links/screens/links_screen.dart';
+import 'package:mobile/features/moment/repository/moment_repository.dart';
 import 'package:mobile/features/ngl_create/repository/ngl_repository.dart';
 import 'package:mobile/features/ngl_create/screens/buat_ngl_screen.dart';
 import 'package:mobile/features/ngl_create/services/image_picker_service.dart';
@@ -30,6 +31,7 @@ class MainShell extends StatefulWidget {
   final MessageRepository? messageRepository;
   final AccountRepository? accountRepository;
   final MembershipRepository? membershipRepository;
+  final MomentRepository? momentRepository;
   final SharedPreferences? preferences;
   final ImagePickerService? imagePickerService;
   final StoryExportService? storyExportService;
@@ -43,6 +45,7 @@ class MainShell extends StatefulWidget {
     this.messageRepository,
     this.accountRepository,
     this.membershipRepository,
+    this.momentRepository,
     this.preferences,
     this.imagePickerService,
     this.storyExportService,
@@ -74,6 +77,15 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   AccountRepository get _accountRepository =>
       widget.accountRepository ?? MockAccountRepository.instance;
 
+  MomentRepository get _momentRepository =>
+      widget.momentRepository ?? LocalMomentRepository.instance;
+
+  String get _activeOwnerId {
+    final acc = _accountRepository.account;
+    if (acc.id.isNotEmpty) return acc.id;
+    return _activeUsername;
+  }
+
   String get _activeUsername {
     if (_accountRepository.isSignedIn &&
         _accountRepository.account.username.isNotEmpty) {
@@ -99,6 +111,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     } else {
       _restorePersistedAvatar();
     }
+    _momentRepository.bindAccount(_activeOwnerId);
   }
 
   @override
@@ -245,6 +258,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       _messageRepository.clearSessionCache();
     }
     widget.membershipRepository?.clearSessionCache();
+    _momentRepository.clearSessionCache();
     Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 300),
@@ -253,6 +267,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
           messageRepository: widget.messageRepository,
           accountRepository: _accountRepository,
           membershipRepository: widget.membershipRepository,
+          momentRepository: _momentRepository,
           preferences: widget.preferences,
           imagePickerService: widget.imagePickerService,
           storyExportService: widget.storyExportService,
@@ -295,14 +310,19 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                       avatarUrl: _accountRepository.account.avatarUrl,
                       repository: _repository,
                       messageRepository: _messageRepository,
+                      membershipRepository: widget.membershipRepository,
+                      momentRepository: _momentRepository,
+                      ownerId: _activeOwnerId,
                       showBottomNav: false,
                       onCreateNgl: _openCreateNgl,
+                      onMomentSaved: () => _selectTab(1),
                       onOpenLinksTab: () => _selectTab(1),
                       onOpenProfileTab: () => _selectTab(3),
                     ),
                     LinksScreen(
                       repository: _repository,
                       messageRepository: _messageRepository,
+                      momentRepository: _momentRepository,
                       imagePickerService: widget.imagePickerService,
                       username: username,
                       onCreateNgl: _openCreateNgl,
@@ -316,6 +336,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                     ProfileScreen(
                       username: username,
                       accountRepository: _accountRepository,
+                      membershipRepository: widget.membershipRepository,
                       preferences: widget.preferences,
                       imagePickerService: widget.imagePickerService,
                       documentsDirectoryProvider:
@@ -364,6 +385,7 @@ class _LoginWrapper extends StatelessWidget {
   final MessageRepository? messageRepository;
   final AccountRepository accountRepository;
   final MembershipRepository? membershipRepository;
+  final MomentRepository? momentRepository;
   final SharedPreferences? preferences;
   final ImagePickerService? imagePickerService;
   final StoryExportService? storyExportService;
@@ -373,6 +395,7 @@ class _LoginWrapper extends StatelessWidget {
     this.messageRepository,
     required this.accountRepository,
     this.membershipRepository,
+    this.momentRepository,
     this.preferences,
     this.imagePickerService,
     this.storyExportService,
@@ -385,6 +408,12 @@ class _LoginWrapper extends StatelessWidget {
       onLoginSuccess: (username) {
         membershipRepository?.clearSessionCache();
         membershipRepository?.refreshMembership();
+        momentRepository?.clearSessionCache();
+        momentRepository?.bindAccount(
+          accountRepository.account.id.isNotEmpty
+              ? accountRepository.account.id
+              : username,
+        );
         Navigator.of(context).pushReplacement(
           PageRouteBuilder(
             settings: const RouteSettings(name: MainShell.routeName),
@@ -395,6 +424,7 @@ class _LoginWrapper extends StatelessWidget {
               messageRepository: messageRepository,
               accountRepository: accountRepository,
               membershipRepository: membershipRepository,
+              momentRepository: momentRepository,
               preferences: preferences,
               imagePickerService: imagePickerService,
               storyExportService: storyExportService,

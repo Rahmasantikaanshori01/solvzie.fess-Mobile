@@ -191,7 +191,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Mau buat apa?'), findsOneWidget);
-        await tester.tap(find.text('NGL Biasa'));
+        await tester.tap(find.text('Menfess & Songfess'));
         await tester.pumpAndSettle();
 
         expect(find.byType(BuatNglScreen), findsOneWidget);

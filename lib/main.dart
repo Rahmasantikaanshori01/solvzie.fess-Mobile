@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'core/network/api_client.dart';
 import 'features/auth/login_screen.dart';
 import 'features/inbox/repository/api_message_repository.dart';
+import 'features/moment/repository/moment_repository.dart';
 import 'features/ngl_create/repository/api_ngl_repository.dart';
 import 'features/premium/repository/api_membership_repository.dart';
 import 'features/profile/repository/api_account_repository.dart';
@@ -37,6 +38,7 @@ class _MyAppState extends State<MyApp> {
   late final ApiMessageRepository _messageRepository;
   late final ApiNglRepository _nglRepository;
   late final ApiMembershipRepository _membershipRepository;
+  late final LocalMomentRepository _momentRepository;
   late final Future<bool> _sessionFuture;
 
   @override
@@ -50,11 +52,13 @@ class _MyAppState extends State<MyApp> {
       messageRepository: _messageRepository,
     );
     _membershipRepository = ApiMembershipRepository(client: _apiClient);
+    _momentRepository = LocalMomentRepository();
 
     _apiClient.onSessionExpired = () {
       _nglRepository.clearSessionCache();
       _messageRepository.clearSessionCache();
       _membershipRepository.clearSessionCache();
+      _momentRepository.clearSessionCache();
       _accountRepository.clearLocalSession();
       if (!mounted) return;
       _navigatorKey.currentState?.pushAndRemoveUntil(
@@ -65,9 +69,17 @@ class _MyAppState extends State<MyApp> {
 
     _sessionFuture = _accountRepository.restoreSession().then((restored) async {
       if (restored) {
-        await _membershipRepository.refreshMembership();
+        await Future.wait([
+          _membershipRepository.refreshMembership(),
+          _momentRepository.bindAccount(
+            _accountRepository.account.id.isNotEmpty
+                ? _accountRepository.account.id
+                : _accountRepository.account.username,
+          ),
+        ]);
       } else {
         _membershipRepository.clearSessionCache();
+        _momentRepository.clearSessionCache();
       }
       return restored;
     });
@@ -75,6 +87,7 @@ class _MyAppState extends State<MyApp> {
 
   @override
   void dispose() {
+    _momentRepository.dispose();
     _membershipRepository.dispose();
     _nglRepository.dispose();
     _messageRepository.dispose();
@@ -89,6 +102,7 @@ class _MyAppState extends State<MyApp> {
       messageRepository: _messageRepository,
       accountRepository: _accountRepository,
       membershipRepository: _membershipRepository,
+      momentRepository: _momentRepository,
     );
   }
 
@@ -98,6 +112,12 @@ class _MyAppState extends State<MyApp> {
       onLoginSuccess: (username) {
         _membershipRepository.clearSessionCache();
         _membershipRepository.refreshMembership();
+        _momentRepository.clearSessionCache();
+        _momentRepository.bindAccount(
+          _accountRepository.account.id.isNotEmpty
+              ? _accountRepository.account.id
+              : username,
+        );
         _navigatorKey.currentState?.pushReplacement(
           PageRouteBuilder(
             settings: const RouteSettings(name: MainShell.routeName),

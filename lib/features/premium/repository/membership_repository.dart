@@ -71,3 +71,152 @@ abstract class MembershipRepository extends ChangeNotifier {
   /// Clears all in-memory membership and order state on logout or session expiry.
   void clearSessionCache();
 }
+
+/// Default fallback plans matching Backend `config/membership.php`
+/// (`FREE`, `WEEK`, `MONTH`). Used for tests and initial display before
+/// `/api/v1/membership/plans` finishes loading.
+const List<MembershipPlanModel> kDefaultMembershipPlans = [
+  MembershipPlanModel(
+    code: 'FREE',
+    name: 'Free',
+    price: 0,
+    durationDays: 0,
+    isPurchasable: false,
+  ),
+  MembershipPlanModel(
+    code: 'WEEK',
+    name: 'Week',
+    price: 10000,
+    durationDays: 7,
+    isPurchasable: true,
+  ),
+  MembershipPlanModel(
+    code: 'MONTH',
+    name: 'Month',
+    price: 35000,
+    durationDays: 30,
+    isPurchasable: true,
+  ),
+];
+
+/// In-memory [MembershipRepository] for widget tests and standalone previews.
+/// Does NOT allow client-side self-approval of orders.
+class MockMembershipRepository extends MembershipRepository {
+  MockMembershipRepository({
+    List<MembershipPlanModel>? initialPlans,
+    MembershipStatusModel? initialMembership,
+    List<PremiumOrderModel>? initialOrders,
+  }) : _plans = List<MembershipPlanModel>.from(
+         initialPlans ?? kDefaultMembershipPlans,
+       ),
+       _membership = initialMembership ?? const MembershipStatusModel.free(),
+       _orders = List<PremiumOrderModel>.from(initialOrders ?? const []);
+
+  static final MockMembershipRepository instance = MockMembershipRepository();
+
+  final List<MembershipPlanModel> _plans;
+  MembershipStatusModel _membership;
+  final List<PremiumOrderModel> _orders;
+  bool _isLoading = false;
+  bool _isMembershipLoading = false;
+  bool _hasLoadedMembership = true;
+  String? _errorMessage;
+
+  @override
+  List<MembershipPlanModel> get plans => List.unmodifiable(_plans);
+
+  @override
+  MembershipStatusModel get membership => _membership;
+
+  @override
+  List<PremiumOrderModel> get orders => List.unmodifiable(_orders);
+
+  @override
+  bool get isLoading => _isLoading;
+
+  @override
+  bool get isMembershipLoading => _isMembershipLoading;
+
+  @override
+  bool get hasLoadedMembership => _hasLoadedMembership;
+
+  @override
+  String? get errorMessage => _errorMessage;
+
+  @override
+  Future<List<MembershipPlanModel>> fetchPlans() async => plans;
+
+  @override
+  Future<MembershipStatusModel> refreshMembership() async => _membership;
+
+  @override
+  Future<List<PremiumOrderModel>> fetchOrders() async => orders;
+
+  @override
+  Future<PremiumOrderModel?> fetchOrderDetail(String orderId) async {
+    for (final order in _orders) {
+      if (order.id == orderId) return order;
+    }
+    return null;
+  }
+
+  @override
+  Future<PremiumOrderModel> createOrder({
+    required String planCode,
+    required OrderPaymentMethod paymentMethod,
+    required Uint8List proofBytes,
+    required String proofFileName,
+  }) async {
+    final normalized = planCode.trim().toUpperCase();
+    final matched = _plans.firstWhere(
+      (p) => p.code == normalized && p.isPurchasable,
+      orElse: () => kDefaultMembershipPlans[2],
+    );
+    final created = PremiumOrderModel(
+      id: '${_orders.length + 1}',
+      orderCode: 'ORD-TEST-${_orders.length + 1}',
+      planCode: matched.code,
+      amount: matched.price,
+      durationDays: matched.durationDays,
+      paymentMethod: paymentMethod,
+      hasPaymentProof: true,
+      status: PremiumOrderState.pending,
+      createdAt: DateTime.now(),
+    );
+    _orders.insert(0, created);
+    notifyListeners();
+    return created;
+  }
+
+  @override
+  Future<Uint8List?> fetchProofBytes(String orderId) async => null;
+
+  @override
+  void clearSessionCache() {
+    _membership = const MembershipStatusModel.free();
+    _orders.clear();
+    _isLoading = false;
+    _isMembershipLoading = false;
+    _hasLoadedMembership = false;
+    _errorMessage = null;
+    notifyListeners();
+  }
+
+  void resetForTest({
+    MembershipStatusModel? membership,
+    List<PremiumOrderModel>? orders,
+  }) {
+    _plans
+      ..clear()
+      ..addAll(kDefaultMembershipPlans);
+    _membership = membership ?? const MembershipStatusModel.free();
+    _orders
+      ..clear()
+      ..addAll(orders ?? const []);
+    _isLoading = false;
+    _isMembershipLoading = false;
+    _hasLoadedMembership = true;
+    _errorMessage = null;
+    notifyListeners();
+  }
+}

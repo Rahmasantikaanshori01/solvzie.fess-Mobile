@@ -1,9 +1,13 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mobile/core/constants/colors.dart';
 import 'package:mobile/core/constants/typography.dart';
+import 'package:mobile/core/network/api_client.dart';
+import 'package:mobile/features/premium/models/membership_models.dart';
+import 'package:mobile/features/premium/repository/membership_repository.dart';
 import 'package:mobile/features/premium/screens/premium_screen.dart';
-import 'package:mobile/features/premium/state/premium_controller.dart';
 import 'package:mobile/features/premium/widgets/premium_artwork.dart';
 
 /// Shared scaffold for Premium checkout, success, status, and active screens.
@@ -11,10 +15,7 @@ class _PremiumFlowScaffold extends StatelessWidget {
   final String? title;
   final Widget child;
 
-  const _PremiumFlowScaffold({
-    this.title,
-    required this.child,
-  });
+  const _PremiumFlowScaffold({this.title, required this.child});
 
   static const Color _bgTeal = Color(0xFF1B5F78);
   static const Color _outerTeal = Color(0xFF0E4659);
@@ -35,12 +36,7 @@ class _PremiumFlowScaffold extends StatelessWidget {
             decoration: BoxDecoration(
               color: _bgTeal,
               boxShadow: screenWidth > 430.0
-                  ? const [
-                      BoxShadow(
-                        color: Color(0xFF082D3D),
-                        blurRadius: 60,
-                      ),
-                    ]
+                  ? const [BoxShadow(color: Color(0xFF082D3D), blurRadius: 60)]
                   : null,
             ),
             child: Stack(
@@ -72,8 +68,9 @@ class _PremiumFlowScaffold extends StatelessWidget {
                                     decoration: BoxDecoration(
                                       shape: BoxShape.circle,
                                       border: Border.all(
-                                        color: Colors.white
-                                            .withValues(alpha: 0.65),
+                                        color: Colors.white.withValues(
+                                          alpha: 0.65,
+                                        ),
                                       ),
                                       boxShadow: const [
                                         BoxShadow(
@@ -154,53 +151,132 @@ class _PremiumFlowScaffold extends StatelessWidget {
 }
 
 class PremiumCheckoutScreen extends StatefulWidget {
-  final PremiumController controller;
+  final MembershipRepository repository;
+  final MembershipPlanModel plan;
 
-  const PremiumCheckoutScreen({super.key, required this.controller});
+  const PremiumCheckoutScreen({
+    super.key,
+    required this.repository,
+    required this.plan,
+  });
 
   @override
   State<PremiumCheckoutScreen> createState() => _PremiumCheckoutScreenState();
 }
 
 class _PremiumCheckoutScreenState extends State<PremiumCheckoutScreen> {
-  PaymentMethod _method = PaymentMethod.bank;
+  OrderPaymentMethod _method = OrderPaymentMethod.bank;
+  Uint8List? _proofBytes;
   String? _proofName;
   String? _error;
+  bool _isSubmitting = false;
 
   Future<void> _pickProof() async {
+    if (_isSubmitting) return;
     try {
       final picker = ImagePicker();
       final picked = await picker.pickImage(source: ImageSource.gallery);
       if (picked == null) return;
+
+      final ext = _fileExtension(picked.name);
+      if (!kAllowedPaymentProofExtensions.contains(ext)) {
+        setState(() {
+          _proofBytes = null;
+          _proofName = null;
+          _error = 'Format bukti pembayaran harus JPG, JPEG, atau PNG.';
+        });
+        return;
+      }
+
+      final bytes = await picked.readAsBytes();
+      if (!mounted) return;
+
+      if (bytes.isEmpty || bytes.length > kMaxPaymentProofBytes) {
+        setState(() {
+          _proofBytes = null;
+          _proofName = null;
+          _error = 'Pilih gambar PNG atau JPG berukuran maksimal 5 MB.';
+        });
+        return;
+      }
+
       setState(() {
+        _proofBytes = bytes;
         _proofName = picked.name;
         _error = null;
       });
     } catch (_) {
+      if (!mounted) return;
       setState(() {
         _error = 'Gagal membuka galeri. Coba lagi.';
       });
     }
   }
 
-  void _submit() {
-    if (_proofName == null || _proofName!.isEmpty) {
+  static String _fileExtension(String fileName) {
+    final lower = fileName.trim().toLowerCase();
+    final dot = lower.lastIndexOf('.');
+    if (dot == -1 || dot == lower.length - 1) return '';
+    return lower.substring(dot + 1);
+  }
+
+  Future<void> _submit() async {
+    if (_isSubmitting) return;
+    if (_proofBytes == null || _proofName == null || _proofName!.isEmpty) {
       setState(() {
-        _error = 'Pilih gambar contoh bukti pembayaran terlebih dahulu.';
+        _error = 'Pilih gambar bukti pembayaran terlebih dahulu.';
       });
       return;
     }
-    widget.controller.submitOrder(method: _method, proofName: _proofName!);
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(
-        builder: (_) => PremiumSuccessScreen(controller: widget.controller),
-      ),
-    );
+
+    setState(() {
+      _isSubmitting = true;
+      _error = null;
+    });
+
+    try {
+      final created = await widget.repository.createOrder(
+        planCode: widget.plan.code,
+        paymentMethod: _method,
+        proofBytes: _proofBytes!,
+        proofFileName: _proofName!,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => PremiumSuccessScreen(
+            repository: widget.repository,
+            order: created,
+          ),
+        ),
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _error = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _error = 'Gagal mengirim pesanan. Periksa koneksimu dan coba lagi.';
+      });
+    }
   }
+
+  String get _availabilityNote => _method == OrderPaymentMethod.bank
+      ? 'Nomor rekening belum tersedia.'
+      : 'Kode QR pembayaran belum tersedia.';
+
+  String get _simulationInstruction => _method == OrderPaymentMethod.bank
+      ? 'Transfer sesuai nominal paket, lalu unggah bukti pembayaran di bawah.'
+      : 'Pindai QRIS sesuai nominal paket, lalu unggah bukti pembayaran di bawah.';
 
   @override
   Widget build(BuildContext context) {
-    final plan = widget.controller.selectedPlan;
+    final plan = widget.plan;
+    final bool isMonth = plan.code.toUpperCase() == 'MONTH';
 
     return _PremiumFlowScaffold(
       title: 'Order\nPremium',
@@ -256,24 +332,24 @@ class _PremiumCheckoutScreenState extends State<PremiumCheckoutScreen> {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Text(
-                              'Paket ${plan.label}',
+                              'Paket ${plan.code}${plan.durationDays > 0 ? ' (${plan.durationDays} hari)' : ''}',
                               style: const TextStyle(
                                 fontFamily: SplashTypography.fontFredoka,
                                 fontFamilyFallback:
                                     SplashTypography.fontFallbackSans,
-                                fontSize: 20,
+                                fontSize: 18,
                                 height: 1.15,
                                 fontWeight: FontWeight.w600,
                                 color: Color(0xFF281940),
                               ),
                             ),
                             Text(
-                              plan.priceText,
+                              plan.formattedPrice,
                               style: const TextStyle(
                                 fontFamily: SplashTypography.fontFredoka,
                                 fontFamilyFallback:
                                     SplashTypography.fontFallbackSans,
-                                fontSize: 29,
+                                fontSize: 28,
                                 height: 1.1,
                                 fontWeight: FontWeight.w700,
                                 color: Color(0xFF281940),
@@ -285,7 +361,7 @@ class _PremiumCheckoutScreenState extends State<PremiumCheckoutScreen> {
                     ],
                   ),
                 ),
-                if (plan == PremiumPlan.bulanan)
+                if (isMonth)
                   Positioned(
                     top: -6,
                     right: 8,
@@ -340,15 +416,16 @@ class _PremiumCheckoutScreenState extends State<PremiumCheckoutScreen> {
               ),
               child: Column(
                 children: [
-                  for (final m in PaymentMethod.values) ...[
+                  for (final m in OrderPaymentMethod.values) ...[
                     Material(
                       color: Colors.transparent,
                       child: InkWell(
-                        onTap: () => setState(() {
-                          _method = m;
-                          _proofName = null;
-                          _error = null;
-                        }),
+                        onTap: _isSubmitting
+                            ? null
+                            : () => setState(() {
+                                _method = m;
+                                _error = null;
+                              }),
                         borderRadius: BorderRadius.circular(17),
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
@@ -406,7 +483,9 @@ class _PremiumCheckoutScreenState extends State<PremiumCheckoutScreen> {
                                           ),
                                         ),
                                         Text(
-                                          m.description,
+                                          m == OrderPaymentMethod.bank
+                                              ? 'Transfer melalui rekening bank.'
+                                              : 'Pindai kode QR untuk pembayaran.',
                                           style: const TextStyle(
                                             fontFamily:
                                                 SplashTypography.fontInter,
@@ -442,7 +521,7 @@ class _PremiumCheckoutScreenState extends State<PremiumCheckoutScreen> {
                                     ),
                                   ),
                                   child: Text(
-                                    m.availabilityNote,
+                                    _availabilityNote,
                                     style: const TextStyle(
                                       fontFamily: SplashTypography.fontInter,
                                       fontFamilyFallback:
@@ -459,7 +538,7 @@ class _PremiumCheckoutScreenState extends State<PremiumCheckoutScreen> {
                         ),
                       ),
                     ),
-                    if (m == PaymentMethod.bank)
+                    if (m == OrderPaymentMethod.bank)
                       const Divider(height: 1, color: Color(0xFFDCD9F3)),
                   ],
                 ],
@@ -504,7 +583,7 @@ class _PremiumCheckoutScreenState extends State<PremiumCheckoutScreen> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          _method.simulationInstruction,
+                          _simulationInstruction,
                           style: const TextStyle(
                             fontFamily: SplashTypography.fontInter,
                             fontFamilyFallback:
@@ -565,7 +644,7 @@ class _PremiumCheckoutScreenState extends State<PremiumCheckoutScreen> {
                         Text(
                           _proofName != null
                               ? 'Ketuk untuk mengganti gambar'
-                              : 'PNG atau JPG, maks. 2 MB',
+                              : 'PNG atau JPG, maks. 5 MB',
                           style: const TextStyle(
                             fontFamily: SplashTypography.fontInter,
                             fontFamilyFallback:
@@ -596,8 +675,8 @@ class _PremiumCheckoutScreenState extends State<PremiumCheckoutScreen> {
             ],
             const SizedBox(height: 14),
             PremiumPrimaryButton(
-              label: 'Kirim Pesanan',
-              onPressed: _submit,
+              label: _isSubmitting ? 'Mengirim...' : 'Kirim Pesanan',
+              onPressed: _isSubmitting ? null : _submit,
             ),
           ],
         ),
@@ -607,9 +686,14 @@ class _PremiumCheckoutScreenState extends State<PremiumCheckoutScreen> {
 }
 
 class PremiumSuccessScreen extends StatelessWidget {
-  final PremiumController controller;
+  final MembershipRepository repository;
+  final PremiumOrderModel order;
 
-  const PremiumSuccessScreen({super.key, required this.controller});
+  const PremiumSuccessScreen({
+    super.key,
+    required this.repository,
+    required this.order,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -659,7 +743,7 @@ class PremiumSuccessScreen extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             const Text(
-              'Pesanan Premium berhasil dibuat dalam simulasi ini. Pesananmu sedang menunggu persetujuan Admin.',
+              'Pesanan Premium berhasil dikirim dan sedang menunggu persetujuan Admin.',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontFamily: SplashTypography.fontInter,
@@ -671,10 +755,38 @@ class PremiumSuccessScreen extends StatelessWidget {
             ),
             const SizedBox(height: 24),
             PremiumPrimaryButton(
-              label: 'Kembali ke Profil',
+              label: 'Lihat Status Pesanan',
+              onPressed: () {
+                Navigator.of(context).pushReplacement(
+                  MaterialPageRoute<void>(
+                    builder: (_) => PremiumStatusScreen(
+                      repository: repository,
+                      orderId: order.id,
+                    ),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton(
               onPressed: () {
                 Navigator.of(context).popUntil((route) => route.isFirst);
               },
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFF47267C),
+                side: const BorderSide(color: Color(0xFFDED0F7)),
+                minimumSize: const Size.fromHeight(46),
+                shape: const StadiumBorder(),
+              ),
+              child: const Text(
+                'Kembali ke Profil',
+                style: TextStyle(
+                  fontFamily: SplashTypography.fontInter,
+                  fontFamilyFallback: SplashTypography.fontFallbackSans,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
           ],
         ),
@@ -683,25 +795,138 @@ class PremiumSuccessScreen extends StatelessWidget {
   }
 }
 
-class PremiumStatusScreen extends StatelessWidget {
-  final PremiumController controller;
+class PremiumStatusScreen extends StatefulWidget {
+  final MembershipRepository repository;
+  final String? orderId;
 
-  const PremiumStatusScreen({super.key, required this.controller});
+  const PremiumStatusScreen({
+    super.key,
+    required this.repository,
+    this.orderId,
+  });
+
+  @override
+  State<PremiumStatusScreen> createState() => _PremiumStatusScreenState();
+}
+
+class _PremiumStatusScreenState extends State<PremiumStatusScreen> {
+  bool _refreshing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    if (_refreshing) return;
+    setState(() => _refreshing = true);
+    try {
+      final id = widget.orderId;
+      if (id != null && id.isNotEmpty) {
+        await widget.repository.fetchOrderDetail(id);
+      } else {
+        await widget.repository.fetchOrders();
+      }
+      await widget.repository.refreshMembership();
+    } catch (_) {
+    } finally {
+      if (mounted) {
+        setState(() => _refreshing = false);
+      }
+    }
+  }
+
+  PremiumOrderModel? _resolveOrder() {
+    final orders = widget.repository.orders;
+    if (orders.isEmpty) return null;
+    final id = widget.orderId;
+    if (id != null && id.isNotEmpty) {
+      for (final o in orders) {
+        if (o.id == id) return o;
+      }
+    }
+    return orders.first;
+  }
+
+  static String _formatRupiah(int amount) {
+    if (amount <= 0) return 'Rp 0';
+    final digits = amount.toString();
+    final buffer = StringBuffer();
+    for (int i = 0; i < digits.length; i++) {
+      if (i > 0 && (digits.length - i) % 3 == 0) {
+        buffer.write('.');
+      }
+      buffer.write(digits[i]);
+    }
+    return 'Rp $buffer';
+  }
+
+  static String _formatDate(DateTime? dt) {
+    if (dt == null) return '-';
+    return '${dt.day.toString().padLeft(2, '0')}/'
+        '${dt.month.toString().padLeft(2, '0')}/${dt.year}';
+  }
 
   @override
   Widget build(BuildContext context) {
     return _PremiumFlowScaffold(
       title: 'Status Pesanan',
       child: ListenableBuilder(
-        listenable: controller,
+        listenable: widget.repository,
         builder: (context, _) {
-          final order = controller.order;
+          final order = _resolveOrder();
           if (order == null) {
-            return const SizedBox.shrink();
+            return Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: SplashColors.white,
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: SplashColors.magenta, width: 2.5),
+              ),
+              child: Column(
+                children: [
+                  if (_refreshing)
+                    const CircularProgressIndicator()
+                  else
+                    const Text(
+                      'Belum ada pesanan Premium.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: SplashTypography.fontInter,
+                        fontSize: 14,
+                        color: Color(0xFF4E4367),
+                      ),
+                    ),
+                ],
+              ),
+            );
           }
-          final approved = order.status == PremiumOrderStatus.approved;
-          final dateStr =
-              '${order.date.day}/${order.date.month}/${order.date.year}';
+
+          final bool approved = order.isApproved;
+          final bool rejected = order.isRejected;
+          final String dateStr = _formatDate(order.createdAt);
+
+          final IconData statusIcon = approved
+              ? Icons.check_rounded
+              : (rejected ? Icons.close_rounded : Icons.schedule_rounded);
+          final Color statusAccent = rejected
+              ? const Color(0xFFB42318)
+              : const Color(0xFF6237BE);
+          final List<Color> statusCardGrad = rejected
+              ? const [Color(0xFFFEE4E2), Color(0xFFFECDCA)]
+              : const [Color(0xFFF5EFFF), Color(0xFFE7DBFB)];
+          final String statusTitle = approved
+              ? 'Pesanan Disetujui'
+              : (rejected ? 'Pesanan Ditolak' : 'Menunggu Persetujuan');
+          final String statusBody = approved
+              ? 'Admin telah menyetujui pesananmu. Membership Premium kamu sudah aktif.'
+              : (rejected
+                    ? (order.rejectionReason != null &&
+                              order.rejectionReason!.isNotEmpty
+                          ? 'Alasan penolakan: ${order.rejectionReason}'
+                          : 'Pesanan ditolak oleh Admin. Silakan buat pesanan baru dengan bukti pembayaran yang valid.')
+                    : 'Pesananmu sedang diperiksa Admin. Premium belum aktif sampai pesanan disetujui.');
 
           return Container(
             padding: const EdgeInsets.all(16),
@@ -722,15 +947,21 @@ class PremiumStatusScreen extends StatelessWidget {
               children: [
                 Container(
                   padding: const EdgeInsets.symmetric(
-                      horizontal: 14, vertical: 20),
+                    horizontal: 14,
+                    vertical: 20,
+                  ),
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(
+                    gradient: LinearGradient(
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
-                      colors: [Color(0xFFF5EFFF), Color(0xFFE7DBFB)],
+                      colors: statusCardGrad,
                     ),
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: const Color(0xFFE4D5FB)),
+                    border: Border.all(
+                      color: rejected
+                          ? const Color(0xFFFDA29B)
+                          : const Color(0xFFE4D5FB),
+                    ),
                   ),
                   child: Column(
                     children: [
@@ -740,31 +971,22 @@ class PremiumStatusScreen extends StatelessWidget {
                         decoration: BoxDecoration(
                           color: SplashColors.white,
                           shape: BoxShape.circle,
-                          border: Border.all(
-                            color: const Color(0xFF6237BE),
-                            width: 4,
-                          ),
-                          boxShadow: const [
+                          border: Border.all(color: statusAccent, width: 4),
+                          boxShadow: [
                             BoxShadow(
-                              color: Color(0xFFC1A3EF),
-                              offset: Offset(0, 4),
+                              color: rejected
+                                  ? const Color(0xFFFDA29B)
+                                  : const Color(0xFFC1A3EF),
+                              offset: const Offset(0, 4),
                               blurRadius: 0,
                             ),
                           ],
                         ),
-                        child: Icon(
-                          approved
-                              ? Icons.check_rounded
-                              : Icons.schedule_rounded,
-                          size: 36,
-                          color: const Color(0xFF6237BE),
-                        ),
+                        child: Icon(statusIcon, size: 36, color: statusAccent),
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        approved
-                            ? 'Pesanan Disetujui'
-                            : 'Menunggu Persetujuan',
+                        statusTitle,
                         style: const TextStyle(
                           fontFamily: SplashTypography.fontFredoka,
                           fontFamilyFallback: SplashTypography.fontFallbackSans,
@@ -775,9 +997,7 @@ class PremiumStatusScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        approved
-                            ? 'Admin simulasi telah menyetujui pesananmu. Premium kini aktif di prototipe ini.'
-                            : 'Pesananmu sedang diperiksa Admin. Premium belum aktif sampai pesanan disetujui.',
+                        statusBody,
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           fontFamily: SplashTypography.fontInter,
@@ -791,23 +1011,51 @@ class PremiumStatusScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 18),
-                const Text(
-                  'Detail Pesanan',
-                  style: TextStyle(
-                    fontFamily: SplashTypography.fontFredoka,
-                    fontFamilyFallback: SplashTypography.fontFallbackSans,
-                    fontSize: 19,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF281940),
-                  ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Detail Pesanan',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: SplashTypography.fontFredoka,
+                          fontFamilyFallback: SplashTypography.fontFallbackSans,
+                          fontSize: 19,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF281940),
+                        ),
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: _refreshing ? null : _refresh,
+                      icon: _refreshing
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.refresh_rounded, size: 17),
+                      label: const Text('Perbarui'),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 6),
-                _DetailRow(label: 'Paket', value: order.plan.label),
+                _DetailRow(
+                  label: 'Paket',
+                  value:
+                      '${order.planCode}${order.durationDays > 0 ? ' (${order.durationDays} hari)' : ''}',
+                ),
                 const Divider(height: 1, color: Color(0xFFEFE5F5)),
                 _DetailRow(label: 'Tanggal Pesanan', value: dateStr),
                 const Divider(height: 1, color: Color(0xFFEFE5F5)),
                 _DetailRow(
-                    label: 'Metode Pembayaran', value: order.method.label),
+                  label: 'Metode Pembayaran',
+                  value: order.paymentMethod.label,
+                ),
+                const Divider(height: 1, color: Color(0xFFEFE5F5)),
+                _DetailRow(label: 'Harga', value: _formatRupiah(order.amount)),
                 const SizedBox(height: 20),
                 OutlinedButton(
                   onPressed: () => _showDetailDialog(context, order, dateStr),
@@ -835,10 +1083,19 @@ class PremiumStatusScreen extends StatelessWidget {
                     onPressed: () {
                       Navigator.of(context).pushReplacement(
                         MaterialPageRoute<void>(
-                          builder: (_) => const PremiumActiveScreen(),
+                          builder: (_) => PremiumActiveScreen(
+                            repository: widget.repository,
+                          ),
                         ),
                       );
                     },
+                  ),
+                ],
+                if (rejected) ...[
+                  const SizedBox(height: 12),
+                  PremiumPrimaryButton(
+                    label: 'Buat Pesanan Baru',
+                    onPressed: () => Navigator.of(context).pop(),
                   ),
                 ],
               ],
@@ -851,10 +1108,9 @@ class PremiumStatusScreen extends StatelessWidget {
 
   void _showDetailDialog(
     BuildContext context,
-    PremiumOrder order,
+    PremiumOrderModel order,
     String dateStr,
   ) {
-    final approved = order.status == PremiumOrderStatus.approved;
     showDialog<void>(
       context: context,
       barrierColor: const Color(0xBF10122C),
@@ -883,60 +1139,24 @@ class PremiumStatusScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 12),
-              _DetailRow(label: 'Paket', value: order.plan.label),
+              if (order.orderCode.isNotEmpty)
+                _DetailRow(label: 'Kode Pesanan', value: order.orderCode),
+              _DetailRow(label: 'Paket', value: order.planCode),
               _DetailRow(label: 'Tanggal Pesanan', value: dateStr),
-              _DetailRow(label: 'Metode Pembayaran', value: order.method.label),
-              const _DetailRow(label: 'Harga', value: 'Rp 0'),
-              _DetailRow(label: 'Bukti contoh', value: order.proofName),
-              if (!approved) ...[
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF3EAFB),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Khusus simulasi',
-                        style: TextStyle(
-                          fontFamily: SplashTypography.fontInter,
-                          fontFamilyFallback: SplashTypography.fontFallbackSans,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF281940),
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      const Text(
-                        'Coba peran Admin untuk melihat tampilan setelah pesanan disetujui.',
-                        style: TextStyle(
-                          fontFamily: SplashTypography.fontInter,
-                          fontFamilyFallback: SplashTypography.fontFallbackSans,
-                          fontSize: 12.5,
-                          color: Color(0xFF4E4367),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      PremiumPrimaryButton(
-                        label: 'Simulasikan Persetujuan Admin',
-                        onPressed: () {
-                          controller.simulateApprove();
-                          Navigator.of(dialogContext).pop();
-                          Navigator.of(context).pushReplacement(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const PremiumActiveScreen(),
-                            ),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
+              _DetailRow(
+                label: 'Metode Pembayaran',
+                value: order.paymentMethod.label,
+              ),
+              _DetailRow(label: 'Harga', value: _formatRupiah(order.amount)),
+              _DetailRow(label: 'Status', value: order.status.label),
+              if (order.isRejected &&
+                  order.rejectionReason != null &&
+                  order.rejectionReason!.isNotEmpty)
+                _DetailRow(
+                  label: 'Alasan Penolakan',
+                  value: order.rejectionReason!,
                 ),
-              ],
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
               OutlinedButton(
                 onPressed: () => Navigator.of(dialogContext).pop(),
                 style: OutlinedButton.styleFrom(
@@ -1000,7 +1220,9 @@ class _DetailRow extends StatelessWidget {
 }
 
 class PremiumActiveScreen extends StatelessWidget {
-  const PremiumActiveScreen({super.key});
+  final MembershipRepository repository;
+
+  const PremiumActiveScreen({super.key, required this.repository});
 
   static const List<String> _benefits = [
     'Truth or Dare',
@@ -1009,138 +1231,166 @@ class PremiumActiveScreen extends StatelessWidget {
     'Request Lagu di NGL Public',
   ];
 
+  static String _formatDate(DateTime? dt) {
+    if (dt == null) return '-';
+    return '${dt.day.toString().padLeft(2, '0')}/'
+        '${dt.month.toString().padLeft(2, '0')}/${dt.year}';
+  }
+
   @override
   Widget build(BuildContext context) {
     return _PremiumFlowScaffold(
-      child: Column(
-        children: [
-          SizedBox(
-            height: 200,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                Container(
-                  width: 180,
-                  height: 180,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(
-                      colors: [
-                        const Color(0xFF77FFD8).withValues(alpha: 0.7),
-                        Colors.transparent,
-                      ],
-                    ),
-                  ),
-                ),
-                Transform.rotate(
-                  angle: -0.1,
-                  child: const Icon(
-                    Icons.workspace_premium_rounded,
-                    size: 130,
-                    color: Color(0xFFFFDA59),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
-            decoration: BoxDecoration(
-              color: SplashColors.white,
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: SplashColors.magenta, width: 2.5),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0xFF123F57),
-                  offset: Offset(0, 5),
-                  blurRadius: 0,
-                ),
-              ],
-            ),
-            child: Column(
-              children: [
-                const Text(
-                  'SELAMAT!',
-                  style: TextStyle(
-                    fontFamily: SplashTypography.fontFredoka,
-                    fontFamilyFallback: SplashTypography.fontFallbackSans,
-                    fontSize: 36,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF281940),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                const Text.rich(
-                  TextSpan(
-                    text: 'Kamu sekarang adalah\n',
-                    children: [
-                      TextSpan(
-                        text: 'Premium Member!',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF281940),
+      child: ListenableBuilder(
+        listenable: repository,
+        builder: (context, _) {
+          final status = repository.membership;
+          return Column(
+            children: [
+              SizedBox(
+                height: 200,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Container(
+                      width: 180,
+                      height: 180,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: RadialGradient(
+                          colors: [
+                            const Color(0xFF77FFD8).withValues(alpha: 0.7),
+                            Colors.transparent,
+                          ],
                         ),
                       ),
-                    ],
-                  ),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: SplashTypography.fontInter,
-                    fontFamilyFallback: SplashTypography.fontFallbackSans,
-                    fontSize: 15,
-                    color: Color(0xFF4E4367),
-                  ),
+                    ),
+                    Transform.rotate(
+                      angle: -0.1,
+                      child: const Icon(
+                        Icons.workspace_premium_rounded,
+                        size: 130,
+                        color: Color(0xFFFFDA59),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 20),
-                for (final benefit in _benefits)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 5),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 24,
-                          height: 24,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFF087D60),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.check_rounded,
-                            size: 15,
-                            color: SplashColors.white,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        SizedBox(
-                          width: 200,
-                          child: Text(
-                            benefit,
+              ),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+                decoration: BoxDecoration(
+                  color: SplashColors.white,
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: SplashColors.magenta, width: 2.5),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0xFF123F57),
+                      offset: Offset(0, 5),
+                      blurRadius: 0,
+                    ),
+                  ],
+                ),
+                child: Column(
+                  children: [
+                    const Text(
+                      'SELAMAT!',
+                      style: TextStyle(
+                        fontFamily: SplashTypography.fontFredoka,
+                        fontFamilyFallback: SplashTypography.fontFallbackSans,
+                        fontSize: 36,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF281940),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text.rich(
+                      TextSpan(
+                        text: 'Kamu sekarang adalah\n',
+                        children: [
+                          TextSpan(
+                            text: 'Premium Member (${status.planName})!',
                             style: const TextStyle(
-                              fontFamily: SplashTypography.fontInter,
-                              fontFamilyFallback:
-                                  SplashTypography.fontFallbackSans,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w700,
                               color: Color(0xFF281940),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontFamily: SplashTypography.fontInter,
+                        fontFamilyFallback: SplashTypography.fontFallbackSans,
+                        fontSize: 15,
+                        color: Color(0xFF4E4367),
+                      ),
                     ),
-                  ),
-                const SizedBox(height: 24),
-                PremiumPrimaryButton(
-                  label: 'Oke',
-                  onPressed: () {
-                    Navigator.of(context).popUntil((route) => route.isFirst);
-                  },
+                    if (status.expiresAt != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        'Aktif hingga ${_formatDate(status.expiresAt)}'
+                        '${status.remainingDays > 0 ? ' (${status.remainingDays} hari tersisa)' : ''}',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontFamily: SplashTypography.fontInter,
+                          fontFamilyFallback: SplashTypography.fontFallbackSans,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF6433B0),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 20),
+                    for (final benefit in _benefits)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 5),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 24,
+                              height: 24,
+                              decoration: const BoxDecoration(
+                                color: Color(0xFF087D60),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                Icons.check_rounded,
+                                size: 15,
+                                color: SplashColors.white,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            SizedBox(
+                              width: 200,
+                              child: Text(
+                                benefit,
+                                style: const TextStyle(
+                                  fontFamily: SplashTypography.fontInter,
+                                  fontFamilyFallback:
+                                      SplashTypography.fontFallbackSans,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF281940),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    const SizedBox(height: 24),
+                    PremiumPrimaryButton(
+                      label: 'Oke',
+                      onPressed: () {
+                        Navigator.of(context)
+                            .popUntil((route) => route.isFirst);
+                      },
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ),
-        ],
+              ),
+            ],
+          );
+        },
       ),
     );
   }
