@@ -6,14 +6,44 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const String kMomentsStorageKeyPrefix = 'solvzie_moments_v1_';
 
+/// Pre-seeded sample wishes (<= 200 chars, short/long, named/anonymous)
+/// matching `samples` in `DesignMobileNew/src/MomentCard.tsx` for local
+/// testing of `Ucapan Masuk`, `Detail Ucapan`, and `Story Kartu Momen`.
+List<MomentWish> buildSampleMomentWishes(String momentId) {
+  final now = DateTime.now();
+  const samples = <(String?, String)>[
+    (null, 'Semoga semua mimpimu tercapai tahun ini!'),
+    (
+      'Dinda',
+      'Selamat merayakan hari istimewamu! Semoga selalu dikelilingi orang baik dan hal-hal kecil yang bikin kamu tersenyum setiap hari.',
+    ),
+    ('Rahma', 'Bangga sama kamu. Semoga langkah berikutnya penuh kabar baik!'),
+    (null, 'Semoga hari ini jadi kenangan yang hangat.'),
+    ('Jihan', 'Peluk jauh dan doa baik untukmu!'),
+    ('Rani', 'Bahagia selalu!'),
+    (null, 'Jangan lupa rayakan dirimu hari ini, ya.'),
+  ];
+  return [
+    for (var i = 0; i < samples.length; i++)
+      MomentWish(
+        id: '${momentId}_sample_$i',
+        momentId: momentId,
+        sender: samples[i].$1,
+        text: samples[i].$2,
+        createdAt: now.subtract(Duration(minutes: 5 + i * 7)),
+        isRead: i >= 3,
+      ),
+  ];
+}
+
 /// Repository contract for Kartu Ucapan (Moment Cards) and their wishes.
 ///
 /// Wishes are strictly scoped per card ID and completely separated from
 /// Menfess & Songfess (`NglRepository` / `MessageRepository`).
 ///
-/// Note: The Laravel backend currently has no `/api/v1/moments` endpoints, so
-/// [LocalMomentRepository] provides real per-account persistence using
-/// [SharedPreferences] until backend endpoints are added.
+/// Note: Backend `/api/v1/moments` endpoints are not implemented yet, so
+/// [LocalMomentRepository] persists per-account state locally using
+/// [SharedPreferences] without making any network calls or storing credentials.
 abstract class MomentRepository extends ChangeNotifier {
   List<MomentCardItem> get moments;
   String get currentAccountKey;
@@ -21,6 +51,15 @@ abstract class MomentRepository extends ChangeNotifier {
   MomentCardItem? findById(String id);
   bool isSlugAvailable(String slug, {String? excludeId});
 
+  // Backend-ready async contract
+  Future<MomentCardItem> createCard(MomentCardItem card);
+  Future<List<MomentCardItem>> listCards();
+  Future<List<MomentWish>> listWishes(String cardId);
+  Future<void> markRead(String cardId, String wishId);
+  Future<void> archive(String cardId, String wishId);
+  Future<bool> checkSlugAvailable(String slug, {String? excludeId});
+
+  // Account lifecycle & synchronous-friendly helpers used across existing screens
   Future<void> bindAccount(String accountId);
   Future<void> addMoment(MomentCardItem item);
   Future<void> deleteMoment(String id);
@@ -63,6 +102,33 @@ class LocalMomentRepository extends MomentRepository {
       (item) => item.id != excludeId && item.slug.toLowerCase() == normalized,
     );
   }
+
+  @override
+  Future<MomentCardItem> createCard(MomentCardItem card) async {
+    await addMoment(card);
+    return card;
+  }
+
+  @override
+  Future<List<MomentCardItem>> listCards() async => moments;
+
+  @override
+  Future<List<MomentWish>> listWishes(String cardId) async {
+    final item = findById(cardId);
+    return item?.activeWishes ?? const [];
+  }
+
+  @override
+  Future<void> markRead(String cardId, String wishId) =>
+      markWishRead(cardId, wishId);
+
+  @override
+  Future<void> archive(String cardId, String wishId) =>
+      archiveWish(cardId, wishId);
+
+  @override
+  Future<bool> checkSlugAvailable(String slug, {String? excludeId}) async =>
+      isSlugAvailable(slug, excludeId: excludeId);
 
   String _storageKeyFor(String accountId) {
     final safe = accountId.trim().isEmpty ? 'default' : accountId.trim();

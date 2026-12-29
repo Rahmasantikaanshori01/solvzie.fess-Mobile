@@ -204,18 +204,10 @@ class PlatformWordGuessAudioController implements WordGuessAudioController {
 
   @override
   Future<void> playSfx(WordGuessSfx sfx) async {
-    if (_muted || _disposed) return;
-    if (_hasNativeAudio) {
-      try {
-        await _channel.invokeMethod<void>('playSfx', <String, dynamic>{
-          'type': sfx.name,
-        });
-        return;
-      } catch (_) {}
-    }
-    try {
-      await SystemSound.play(SystemSoundType.click);
-    } catch (_) {}
+    // Short SFX & countdown/game tones are played by shared SoundService.
+    // Keep this method as a safe no-op for platform fallback so SFX never
+    // double-triggers on Android alongside SoundService.
+    return;
   }
 
   Future<void> _startOrUpdateNativeMusic(WordGuessMusicPhase phase) async {

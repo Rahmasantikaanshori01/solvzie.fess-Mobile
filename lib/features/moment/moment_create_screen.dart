@@ -1,20 +1,21 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:mobile/core/constants/colors.dart';
 import 'package:mobile/core/constants/typography.dart';
+import 'package:mobile/features/inbox/widgets/inbox_header.dart';
 import 'package:mobile/features/moment/models/moment_models.dart';
 import 'package:mobile/features/moment/repository/moment_repository.dart';
+import 'package:mobile/features/moment/screens/text_area_editor_screen.dart';
 import 'package:mobile/features/moment/widgets/moment_artwork.dart';
+import 'package:mobile/features/moment/widgets/moment_card_canvas.dart';
 import 'package:mobile/features/ngl_create/services/image_picker_service.dart';
-import 'package:mobile/features/premium/screens/premium_screen.dart';
 import 'package:mobile/features/splash/widgets/fish_painter.dart';
 
 enum _MomentStep { choose, form, preview }
 
 /// "KARTU MOMEN" 3-step creator faithfully ported from
-/// `DesignMobileNew/src/MomentCard.tsx` and `TemplateManager` in `App.tsx`.
+/// `DesignMobileNew/src/MomentCard.tsx`.
 class MomentCreateScreen extends StatefulWidget {
   final ImagePickerService? imagePickerService;
   final MomentRepository? momentRepository;
@@ -34,6 +35,8 @@ class MomentCreateScreen extends StatefulWidget {
 class _MomentCreateScreenState extends State<MomentCreateScreen> {
   static const int _maxTemplates = 5;
   static const List<MomentOccasion> _occasions = kMomentOccasions;
+  static const String _sampleWishText =
+      'Semoga semua mimpimu tercapai tahun ini!';
 
   late final ImagePickerService _picker =
       widget.imagePickerService ?? DefaultImagePickerService();
@@ -51,8 +54,8 @@ class _MomentCreateScreenState extends State<MomentCreateScreen> {
   bool _customSlug = false;
 
   MomentTemplateMode _templateMode = MomentTemplateMode.builtin;
-  int? _selectedPhotoIndex;
-  final List<Uint8List> _uploadedPhotos = [];
+  int? _selectedTemplateIndex;
+  final List<MomentUserTemplate> _uploadedTemplates = [];
   bool _reverseGradient = false;
   bool _pickingImage = false;
   bool _saving = false;
@@ -87,10 +90,20 @@ class _MomentCreateScreenState extends State<MomentCreateScreen> {
       _validSlug &&
       !_slugTaken;
 
-  bool get _canDeletePhoto =>
-      _templateMode == MomentTemplateMode.photo &&
-      _selectedPhotoIndex != null &&
-      _selectedPhotoIndex! < _uploadedPhotos.length;
+  MomentUserTemplate? get _activeUploadedTemplate {
+    if (_templateMode != MomentTemplateMode.photo) return null;
+    if (_selectedTemplateIndex == null) return null;
+    if (_selectedTemplateIndex! >= _uploadedTemplates.length) return null;
+    return _uploadedTemplates[_selectedTemplateIndex!];
+  }
+
+  bool get _canDeletePhoto => _activeUploadedTemplate != null;
+
+  MomentTextSettings get _effectiveTextSettings {
+    final uploaded = _activeUploadedTemplate;
+    if (uploaded != null) return uploaded.settings;
+    return momentTemplateForIndex(_selectedOccasion).defaultSettings;
+  }
 
   String get _displayTitle {
     final title = _titleCtrl.text.trim();
@@ -114,17 +127,46 @@ class _MomentCreateScreenState extends State<MomentCreateScreen> {
     });
   }
 
+  Future<void> _openTextAreaEditor(
+    MomentUserTemplate template, {
+    int? existingIndex,
+  }) async {
+    final updated = await Navigator.of(context).push<MomentUserTemplate>(
+      MaterialPageRoute<MomentUserTemplate>(
+        builder: (_) => TextAreaEditorScreen(
+          template: template,
+          occasionIndex: _selectedOccasion,
+          sampleTitle: _displayTitle,
+        ),
+      ),
+    );
+    if (!mounted || updated == null) return;
+    setState(() {
+      if (existingIndex != null && existingIndex < _uploadedTemplates.length) {
+        _uploadedTemplates[existingIndex] = updated;
+        _selectedTemplateIndex = existingIndex;
+      } else {
+        _uploadedTemplates.add(updated);
+        _selectedTemplateIndex = _uploadedTemplates.length - 1;
+      }
+      _templateMode = MomentTemplateMode.photo;
+      _reverseGradient = false;
+    });
+  }
+
   Future<void> _addImage() async {
-    if (_pickingImage || _uploadedPhotos.length >= _maxTemplates) return;
+    if (_pickingImage || _uploadedTemplates.length >= _maxTemplates) return;
     setState(() => _pickingImage = true);
     try {
-      final picked = await _picker.pickTemplateImage();
+      final picked = await _picker.pickMomentTemplateImage(context: context);
       if (!mounted || picked == null) return;
-      setState(() {
-        _uploadedPhotos.add(picked.bytes);
-        _selectedPhotoIndex = _uploadedPhotos.length - 1;
-        _templateMode = MomentTemplateMode.photo;
-      });
+      final newTemplate = MomentUserTemplate(
+        id: picked.id,
+        name: picked.name,
+        bytes: picked.bytes,
+        settings: momentTemplateForIndex(_selectedOccasion).defaultSettings,
+      );
+      await _openTextAreaEditor(newTemplate);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -265,8 +307,8 @@ class _MomentCreateScreenState extends State<MomentCreateScreen> {
     );
     if (confirmed == true && _canDeletePhoto) {
       setState(() {
-        _uploadedPhotos.removeAt(_selectedPhotoIndex!);
-        _selectedPhotoIndex = null;
+        _uploadedTemplates.removeAt(_selectedTemplateIndex!);
+        _selectedTemplateIndex = null;
         _templateMode = MomentTemplateMode.builtin;
       });
     }
@@ -286,14 +328,13 @@ class _MomentCreateScreenState extends State<MomentCreateScreen> {
     if (_saving) return;
     setState(() => _saving = true);
     try {
-      String? photoBase64;
-      if (_templateMode == MomentTemplateMode.photo &&
-          _selectedPhotoIndex != null &&
-          _selectedPhotoIndex! < _uploadedPhotos.length) {
-        photoBase64 = base64Encode(_uploadedPhotos[_selectedPhotoIndex!]);
-      }
+      final uploaded = _activeUploadedTemplate;
+      final String? photoBase64 = uploaded != null
+          ? base64Encode(uploaded.bytes)
+          : null;
+      final id = 'm_${DateTime.now().microsecondsSinceEpoch}';
       final item = MomentCardItem(
-        id: 'm_${DateTime.now().microsecondsSinceEpoch}',
+        id: id,
         ownerId: widget.ownerId,
         occasionIndex: _selectedOccasion,
         recipient: _recipientCtrl.text.trim(),
@@ -304,9 +345,11 @@ class _MomentCreateScreenState extends State<MomentCreateScreen> {
         templateMode: _templateMode,
         photoBase64: photoBase64,
         reverseGradient: _reverseGradient,
+        textSettings: _effectiveTextSettings,
         createdAt: DateTime.now(),
+        wishes: buildSampleMomentWishes(id),
       );
-      await _momentRepo.addMoment(item);
+      await _momentRepo.createCard(item);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -346,179 +389,75 @@ class _MomentCreateScreenState extends State<MomentCreateScreen> {
         child: SizedBox(
           width: compositionWidth,
           height: double.infinity,
-          child: DecoratedBox(
-            decoration: const BoxDecoration(color: Color(0xFF1B5F78)),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                const Positioned.fill(
-                  child: CustomPaint(painter: PremiumGridPainter()),
-                ),
-                SafeArea(
-                  bottom: false,
-                  child: Column(
-                    children: [
-                      // Header
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          16,
-                          _step == _MomentStep.preview ? 26 : 18,
-                          16,
-                          12,
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            InkWell(
-                              onTap: _handleBack,
-                              borderRadius: BorderRadius.circular(999),
-                              child: Container(
-                                width: 44,
-                                height: 44,
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF154F65),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: SplashColors.white.withValues(
-                                      alpha: 0.8,
-                                    ),
-                                    width: 2,
-                                  ),
-                                  boxShadow: const [
-                                    BoxShadow(
-                                      color: Color(0xFF103C50),
-                                      offset: Offset(0, 3),
-                                      blurRadius: 0,
-                                    ),
-                                  ],
-                                ),
-                                child: const Icon(
-                                  Icons.arrow_back_rounded,
-                                  color: SplashColors.white,
-                                  size: 22,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Transform.rotate(
-                                    angle: -0.017,
-                                    child: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      alignment: Alignment.centerLeft,
-                                      child: _MomentHeaderTitle(
-                                        title: headerTitle,
-                                      ),
-                                    ),
-                                  ),
-                                  if (headerBadge != null) ...[
-                                    const SizedBox(height: 8),
-                                    Transform.rotate(
-                                      angle: -0.052,
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                          vertical: 3,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: const Color(0xFF8C24A0),
-                                          borderRadius: BorderRadius.circular(
-                                            999,
-                                          ),
-                                          border: Border.all(
-                                            color: SplashColors.white,
-                                            width: 1.2,
-                                          ),
-                                          boxShadow: const [
-                                            BoxShadow(
-                                              color: Color(0xFF52206E),
-                                              offset: Offset(0, 2),
-                                              blurRadius: 0,
-                                            ),
-                                          ],
-                                        ),
-                                        child: Text(
-                                          headerBadge.toUpperCase(),
-                                          style: const TextStyle(
-                                            fontFamily:
-                                                SplashTypography.fontSpaceMono,
-                                            fontFamilyFallback: SplashTypography
-                                                .fontFallbackMono,
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w700,
-                                            color: SplashColors.white,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      // Body
-                      Expanded(
-                        child: SingleChildScrollView(
-                          physics: const BouncingScrollPhysics(),
-                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
-                          child: switch (_step) {
-                            _MomentStep.choose => _buildChooseStep(),
-                            _MomentStep.form => _buildFormStep(),
-                            _MomentStep.preview => _buildPreviewStep(),
-                          },
-                        ),
-                      ),
-
-                      // Footer
-                      Container(
-                        padding: EdgeInsets.fromLTRB(
-                          16,
-                          12,
-                          16,
-                          18 + MediaQuery.paddingOf(context).bottom,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF154F65),
-                          border: Border(
-                            top: BorderSide(
-                              color: SplashColors.white.withValues(alpha: 0.25),
-                            ),
-                          ),
-                        ),
-                        child: switch (_step) {
-                          _MomentStep.choose => _MomentActionButton(
-                            label: 'Lanjut',
-                            trailingIcon: Icons.chevron_right_rounded,
-                            onPressed: () =>
-                                setState(() => _step = _MomentStep.form),
-                          ),
-                          _MomentStep.form => _MomentActionButton(
-                            label: 'Lanjut',
-                            trailingIcon: Icons.chevron_right_rounded,
-                            enabled: _canPreview,
-                            onPressed: _canPreview
-                                ? () => setState(
-                                    () => _step = _MomentStep.preview,
-                                  )
-                                : null,
-                          ),
-                          _MomentStep.preview => _MomentActionButton(
-                            label: 'Simpan Kartu',
-                            leadingIcon: Icons.check_rounded,
-                            onPressed: _save,
-                          ),
-                        },
-                      ),
-                    ],
+          child: InboxGridBackground(
+            child: SafeArea(
+              bottom: false,
+              child: Column(
+                children: [
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      _step == _MomentStep.preview ? 26 : 18,
+                      16,
+                      12,
+                    ),
+                    child: _MomentHeaderRow(
+                      title: headerTitle,
+                      badge: headerBadge,
+                      onBack: _handleBack,
+                    ),
                   ),
-                ),
-              ],
+                  Expanded(
+                    child: SingleChildScrollView(
+                      physics: const BouncingScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+                      child: switch (_step) {
+                        _MomentStep.choose => _buildChooseStep(),
+                        _MomentStep.form => _buildFormStep(),
+                        _MomentStep.preview => _buildPreviewStep(),
+                      },
+                    ),
+                  ),
+                  Container(
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      12,
+                      16,
+                      18 + MediaQuery.paddingOf(context).bottom,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF154F65),
+                      border: Border(
+                        top: BorderSide(
+                          color: SplashColors.white.withValues(alpha: 0.25),
+                        ),
+                      ),
+                    ),
+                    child: switch (_step) {
+                      _MomentStep.choose => _MomentActionButton(
+                        label: 'Lanjut',
+                        trailingIcon: Icons.chevron_right_rounded,
+                        onPressed: () =>
+                            setState(() => _step = _MomentStep.form),
+                      ),
+                      _MomentStep.form => _MomentActionButton(
+                        label: 'Lanjut',
+                        trailingIcon: Icons.chevron_right_rounded,
+                        enabled: _canPreview,
+                        onPressed: _canPreview
+                            ? () => setState(() => _step = _MomentStep.preview)
+                            : null,
+                      ),
+                      _MomentStep.preview => _MomentActionButton(
+                        label: 'Simpan Kartu',
+                        leadingIcon: Icons.check_rounded,
+                        enabled: !_saving,
+                        onPressed: _save,
+                      ),
+                    },
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -687,273 +626,129 @@ class _MomentCreateScreenState extends State<MomentCreateScreen> {
             ),
           ),
           const SizedBox(height: 14),
-
-          // TemplateManager (ported from DesignMobileNew/src/App.tsx)
-          _buildTemplateManager(),
+          _buildTemplateGallery(),
         ],
       ),
     );
   }
 
-  Widget _buildTemplateManager() {
-    final full = _uploadedPhotos.length >= _maxTemplates;
+  Widget _buildTemplateGallery() {
+    final full = _uploadedTemplates.length >= _maxTemplates;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // .template-label
         Wrap(
           alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.end,
+          crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 8,
           runSpacing: 4,
           children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                const Text(
-                  'Template saya',
-                  style: TextStyle(
-                    fontFamily: SplashTypography.fontInter,
-                    fontFamilyFallback: SplashTypography.fontFallbackSans,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: SplashColors.ink,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF0E1F7),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    '${_uploadedPhotos.length}/$_maxTemplates',
-                    style: const TextStyle(
-                      fontFamily: SplashTypography.fontInter,
-                      fontFamilyFallback: SplashTypography.fontFallbackSans,
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w600,
-                      color: SplashColors.ink,
-                    ),
-                  ),
-                ),
-              ],
-            ),
             const Text(
-              'Foto polos tanpa teks',
+              'Template saya',
               style: TextStyle(
-                fontFamily: SplashTypography.fontInter,
+                fontFamily: SplashTypography.fontFredoka,
                 fontFamilyFallback: SplashTypography.fontFallbackSans,
-                fontSize: 9.5,
-                color: Color(0xFF7E7588),
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: SplashColors.ink,
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF5EDFF),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                '${_uploadedTemplates.length}/$_maxTemplates',
+                style: const TextStyle(
+                  fontFamily: SplashTypography.fontSpaceMono,
+                  fontFamilyFallback: SplashTypography.fontFallbackMono,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF5426A1),
+                ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
 
-        // .template-gallery (76x104 tiles, radius 16, gap 12)
-        SizedBox(
-          height: 112,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(2, 2, 2, 6),
-            children: [
-              // 1. Built-in occasion template tile
-              _TemplateTileFrame(
-                selected: _templateMode == MomentTemplateMode.builtin,
-                outlineColor: const Color(0xFF7C5CFC),
-                checkBg: const Color(0xFF6433B0),
-                onTap: () => setState(() {
-                  _templateMode = MomentTemplateMode.builtin;
-                  _reverseGradient = false;
-                }),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    MomentOccasionTemplateBg(occasionIndex: _selectedOccasion),
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: Container(
-                        color: const Color(0xFF281940),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 3,
-                          vertical: 4,
-                        ),
-                        child: Text(
-                          'Bawaan ${_occasion.name}',
-                          textAlign: TextAlign.center,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontFamily: SplashTypography.fontFredoka,
-                            fontFamilyFallback:
-                                SplashTypography.fontFallbackSans,
-                            fontSize: 10,
-                            height: 1.05,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
+        // 3-column grid matching `TemplateGallery` in `DesignMobileNew/src/MomentCard.tsx`
+        GridView.count(
+          crossAxisCount: 3,
+          crossAxisSpacing: 8,
+          mainAxisSpacing: 8,
+          childAspectRatio: 9 / 13,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          children: [
+            // 1. Built-in stationery tile
+            _TemplateGridTile(
+              selected: _templateMode == MomentTemplateMode.builtin,
+              caption: 'Bawaan ${_occasion.name}',
+              onTap: () => setState(() {
+                _templateMode = MomentTemplateMode.builtin;
+                _reverseGradient = false;
+              }),
+              child: MomentOccasionTemplateBg(occasionIndex: _selectedOccasion),
+            ),
 
-              // 2. Gradient tile ("Gradasi acak") — tapping while selected flips direction
-              _TemplateTileFrame(
-                selected: _templateMode == MomentTemplateMode.gradient,
-                outlineColor: SplashColors.magenta,
-                showPinkRing: true,
-                checkBg: SplashColors.magenta,
-                onTap: () => setState(() {
-                  if (_templateMode == MomentTemplateMode.gradient) {
-                    _reverseGradient = !_reverseGradient;
-                  } else {
-                    _templateMode = MomentTemplateMode.gradient;
-                  }
-                }),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: _reverseGradient
-                          ? const [Color(0xFFFF9A3D), Color(0xFFFF6EC7)]
-                          : const [Color(0xFFFF6EC7), Color(0xFFFF9A3D)],
-                    ),
-                  ),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      const DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: RadialGradient(
-                            center: Alignment(-0.4, -0.6),
-                            radius: 0.7,
-                            colors: [Color(0x73FFFFFF), Color(0x00FFFFFF)],
-                          ),
-                        ),
-                      ),
-                      const Padding(
-                        padding: EdgeInsets.all(8),
-                        child: Align(
-                          alignment: Alignment.bottomLeft,
-                          child: Text(
-                            'Gradasi acak',
-                            style: TextStyle(
-                              fontFamily: SplashTypography.fontFredoka,
-                              fontFamilyFallback:
-                                  SplashTypography.fontFallbackSans,
-                              fontSize: 9.5,
-                              height: 1.2,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+            // 2. Gradient tile
+            _TemplateGridTile(
+              selected: _templateMode == MomentTemplateMode.gradient,
+              caption: 'Gradasi acak',
+              onTap: () => setState(() {
+                if (_templateMode == MomentTemplateMode.gradient) {
+                  _reverseGradient = !_reverseGradient;
+                } else {
+                  _templateMode = MomentTemplateMode.gradient;
+                }
+              }),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: const Alignment(-0.42, -0.9),
+                    end: const Alignment(0.42, 0.9),
+                    colors: _reverseGradient
+                        ? [_occasion.colorB, _occasion.colorA]
+                        : [_occasion.colorA, _occasion.colorB],
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
+            ),
 
-              // 3. Uploaded photo tiles
-              for (var i = 0; i < _uploadedPhotos.length; i++) ...[
-                _TemplateTileFrame(
-                  selected:
-                      _templateMode == MomentTemplateMode.photo &&
-                      _selectedPhotoIndex == i,
-                  outlineColor: SplashColors.magenta,
-                  showPinkRing: true,
-                  checkBg: SplashColors.magenta,
-                  onTap: () => setState(() {
+            // 3. Uploaded photo tiles (tap opens Atur Area Teks)
+            for (var i = 0; i < _uploadedTemplates.length; i++)
+              _TemplateGridTile(
+                selected:
+                    _templateMode == MomentTemplateMode.photo &&
+                    _selectedTemplateIndex == i,
+                caption: 'Atur area teks',
+                showAreaBadge: true,
+                onTap: () {
+                  setState(() {
                     _templateMode = MomentTemplateMode.photo;
-                    _selectedPhotoIndex = i;
-                  }),
-                  child: Image.memory(_uploadedPhotos[i], fit: BoxFit.cover),
-                ),
-                const SizedBox(width: 12),
-              ],
-
-              // 4. Dashed "Tambah gambar" tile
-              Opacity(
-                opacity: full ? 0.45 : 1.0,
-                child: SizedBox(
-                  width: 76,
-                  height: 104,
-                  child: DashedTileBorder(
-                    color: const Color(0xFFD8C9DF),
-                    radius: 16,
-                    child: Material(
-                      color: const Color(0xFFF8F2FB),
-                      borderRadius: BorderRadius.circular(16),
-                      child: InkWell(
-                        onTap: full ? null : _addImage,
-                        borderRadius: BorderRadius.circular(16),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Container(
-                              width: 28,
-                              height: 28,
-                              decoration: const BoxDecoration(
-                                color: SplashColors.magenta,
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                Icons.add_rounded,
-                                size: 18,
-                                color: Colors.white,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            const Padding(
-                              padding: EdgeInsets.symmetric(horizontal: 4),
-                              child: Text(
-                                'Tambah gambar',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontFamily: SplashTypography.fontInter,
-                                  fontFamilyFallback:
-                                      SplashTypography.fontFallbackSans,
-                                  fontSize: 9,
-                                  height: 1.15,
-                                  fontWeight: FontWeight.w700,
-                                  color: Color(0xFF8439C5),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
+                    _selectedTemplateIndex = i;
+                  });
+                  _openTextAreaEditor(_uploadedTemplates[i], existingIndex: i);
+                },
+                child: Image.memory(
+                  _uploadedTemplates[i].bytes,
+                  fit: BoxFit.cover,
+                  gaplessPlayback: true,
                 ),
               ),
-            ],
-          ),
+          ],
         ),
         const SizedBox(height: 12),
 
-        // .dual-buttons .template-actions
         Row(
           children: [
             Expanded(
               child: Opacity(
-                opacity: full ? 0.45 : 1.0,
+                opacity: full ? 0.55 : 1.0,
                 child: Container(
                   height: 44,
                   decoration: BoxDecoration(
@@ -1008,68 +803,62 @@ class _MomentCreateScreenState extends State<MomentCreateScreen> {
                 ),
               ),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Container(
-                height: 44,
-                decoration: BoxDecoration(
-                  color: _canDeletePhoto
-                      ? Colors.white
-                      : const Color(0xFFF3F0FB),
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: _canDeletePhoto
-                        ? const Color(0xFFB42318)
-                        : const Color(0xFF767694),
-                    width: 2,
-                  ),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x615A5A7A),
-                      offset: Offset(0, 4),
-                      blurRadius: 0,
-                    ),
-                  ],
-                ),
-                child: Material(
-                  color: Colors.transparent,
-                  borderRadius: BorderRadius.circular(999),
-                  child: InkWell(
-                    onTap: _canDeletePhoto ? _confirmDeletePhoto : null,
+            if (_canDeletePhoto) ...[
+              const SizedBox(width: 10),
+              Expanded(
+                child: Container(
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
                     borderRadius: BorderRadius.circular(999),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.delete_outline_rounded,
-                          size: 18,
-                          color: _canDeletePhoto
-                              ? const Color(0xFFB42318)
-                              : const Color(0xFF767694),
-                        ),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          child: Text(
-                            'Hapus gambar',
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: SplashTypography.fontFredoka,
-                              fontFamilyFallback:
-                                  SplashTypography.fontFallbackSans,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              color: _canDeletePhoto
-                                  ? const Color(0xFFB42318)
-                                  : const Color(0xFF767694),
+                    border: Border.all(
+                      color: const Color(0xFFB42318),
+                      width: 2,
+                    ),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x335A5A7A),
+                        offset: Offset(0, 4),
+                        blurRadius: 0,
+                      ),
+                    ],
+                  ),
+                  child: Material(
+                    color: Colors.transparent,
+                    borderRadius: BorderRadius.circular(999),
+                    child: InkWell(
+                      onTap: _confirmDeletePhoto,
+                      borderRadius: BorderRadius.circular(999),
+                      child: const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.delete_outline_rounded,
+                            size: 18,
+                            color: Color(0xFFB42318),
+                          ),
+                          SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              'Hapus gambar',
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: SplashTypography.fontFredoka,
+                                fontFamilyFallback:
+                                    SplashTypography.fontFallbackSans,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFFB42318),
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
+            ],
           ],
         ),
       ],
@@ -1077,198 +866,19 @@ class _MomentCreateScreenState extends State<MomentCreateScreen> {
   }
 
   Widget _buildPreviewStep() {
-    final gradColors = _reverseGradient
-        ? [_occasion.colorB, _occasion.colorA]
-        : [_occasion.colorA, _occasion.colorB];
-    final hasCustomBg = _templateMode != MomentTemplateMode.builtin;
-
+    final uploaded = _activeUploadedTemplate;
     return Center(
-      child: Container(
-        width: 278,
-        height: 494,
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: const Alignment(-0.42, -0.9),
-            end: const Alignment(0.42, 0.9),
-            colors: gradColors,
-          ),
-          borderRadius: BorderRadius.circular(28),
-          border: Border.all(color: SplashColors.white, width: 4),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0xFF123F57),
-              offset: Offset(0, 8),
-              blurRadius: 0,
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(24),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              if (_templateMode == MomentTemplateMode.builtin)
-                MomentOccasionTemplateBg(occasionIndex: _selectedOccasion)
-              else if (_templateMode == MomentTemplateMode.photo &&
-                  _selectedPhotoIndex != null &&
-                  _selectedPhotoIndex! < _uploadedPhotos.length)
-                Image.memory(
-                  _uploadedPhotos[_selectedPhotoIndex!],
-                  fit: BoxFit.cover,
-                ),
-
-              if (hasCustomBg) ...[
-                Positioned(
-                  top: 8,
-                  left: 12,
-                  child: Transform.rotate(
-                    angle: -0.21,
-                    child: MomentDecoIcon(
-                      occasionIndex: _selectedOccasion,
-                      size: 37,
-                    ),
-                  ),
-                ),
-                Positioned(
-                  top: 8,
-                  right: 16,
-                  child: Transform.rotate(
-                    angle: 0.21,
-                    child: MomentCompanionSticker(
-                      occasionIndex: _selectedOccasion,
-                      size: 35,
-                    ),
-                  ),
-                ),
-                Positioned(
-                  right: 16,
-                  bottom: 56,
-                  child: Transform.rotate(
-                    angle: 0.21,
-                    child: const Icon(
-                      Icons.auto_awesome_rounded,
-                      size: 21,
-                      color: Color(0xFF79499B),
-                    ),
-                  ),
-                ),
-              ],
-
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 54, 16, 20),
-                child: Column(
-                  children: [
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: SplashColors.white.withValues(alpha: 0.9),
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Text(
-                        _displayTitle,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontFamily: SplashTypography.fontFredoka,
-                          fontFamilyFallback: SplashTypography.fontFallbackSans,
-                          fontSize: 22,
-                          height: 1.05,
-                          fontWeight: FontWeight.w700,
-                          color: SplashColors.ink,
-                        ),
-                      ),
-                    ),
-                    const Spacer(),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: _occasion.colorB.withValues(alpha: 0.94),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: SplashColors.white),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x22391F4B),
-                            offset: Offset(0, 4),
-                            blurRadius: 14,
-                          ),
-                        ],
-                      ),
-                      child: const Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Dari: Anonim',
-                            style: TextStyle(
-                              fontFamily: SplashTypography.fontSpaceMono,
-                              fontFamilyFallback:
-                                  SplashTypography.fontFallbackMono,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              color: SplashColors.ink,
-                            ),
-                          ),
-                          SizedBox(height: 6),
-                          Text(
-                            'Semoga semua mimpimu tercapai tahun ini!',
-                            style: TextStyle(
-                              fontFamily: SplashTypography.fontInter,
-                              fontFamilyFallback:
-                                  SplashTypography.fontFallbackSans,
-                              fontSize: 13.5,
-                              height: 1.35,
-                              color: SplashColors.ink,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Spacer(),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        ClipOval(
-                          child: Image.asset(
-                            'assets/Solvzie.fess.jpeg',
-                            width: 26,
-                            height: 26,
-                            fit: BoxFit.cover,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        const Text(
-                          'solvzie.fess',
-                          style: TextStyle(
-                            fontFamily: SplashTypography.fontFredoka,
-                            fontFamilyFallback:
-                                SplashTypography.fontFallbackSans,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: SplashColors.white,
-                            shadows: [
-                              Shadow(
-                                offset: Offset(0, 1),
-                                blurRadius: 2,
-                                color: Color(0xFF281940),
-                              ),
-                              Shadow(
-                                offset: Offset(0, 0),
-                                blurRadius: 4,
-                                color: Color(0xFF281940),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 290),
+        child: MomentCardPreviewCanvas(
+          occasionIndex: _selectedOccasion,
+          title: _displayTitle,
+          wishText: _sampleWishText,
+          senderName: null,
+          templateMode: _templateMode,
+          photoBytes: uploaded?.bytes,
+          reverseGradient: _reverseGradient,
+          textSettings: _effectiveTextSettings,
         ),
       ),
     );
@@ -1323,6 +933,105 @@ class _FieldLabel extends StatelessWidget {
         fontWeight: FontWeight.w600,
         color: SplashColors.ink,
       ),
+    );
+  }
+}
+
+class _MomentHeaderRow extends StatelessWidget {
+  final String title;
+  final String? badge;
+  final VoidCallback onBack;
+
+  const _MomentHeaderRow({
+    required this.title,
+    this.badge,
+    required this.onBack,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        InkWell(
+          onTap: onBack,
+          borderRadius: BorderRadius.circular(999),
+          child: Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: const Color(0xFF154F65),
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: SplashColors.white.withValues(alpha: 0.8),
+                width: 2,
+              ),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0xFF103C50),
+                  offset: Offset(0, 3),
+                  blurRadius: 0,
+                ),
+              ],
+            ),
+            child: const Icon(
+              Icons.arrow_back_rounded,
+              color: SplashColors.white,
+              size: 22,
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Transform.rotate(
+                angle: -0.017,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: _MomentHeaderTitle(title: title),
+                ),
+              ),
+              if (badge != null) ...[
+                const SizedBox(height: 8),
+                Transform.rotate(
+                  angle: -0.052,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF8C24A0),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: SplashColors.white, width: 1.2),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0xFF52206E),
+                          offset: Offset(0, 2),
+                          blurRadius: 0,
+                        ),
+                      ],
+                    ),
+                    child: Text(
+                      badge!.toUpperCase(),
+                      style: const TextStyle(
+                        fontFamily: SplashTypography.fontSpaceMono,
+                        fontFamilyFallback: SplashTypography.fontFallbackMono,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: SplashColors.white,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1461,19 +1170,17 @@ class _MomentActionButton extends StatelessWidget {
   }
 }
 
-class _TemplateTileFrame extends StatelessWidget {
+class _TemplateGridTile extends StatelessWidget {
   final bool selected;
-  final Color outlineColor;
-  final Color checkBg;
-  final bool showPinkRing;
+  final String caption;
+  final bool showAreaBadge;
   final VoidCallback onTap;
   final Widget child;
 
-  const _TemplateTileFrame({
+  const _TemplateGridTile({
     required this.selected,
-    required this.outlineColor,
-    required this.checkBg,
-    this.showPinkRing = false,
+    required this.caption,
+    this.showAreaBadge = false,
     required this.onTap,
     required this.child,
   });
@@ -1481,19 +1188,17 @@ class _TemplateTileFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 76,
-      height: 104,
       decoration: BoxDecoration(
         color: const Color(0xFFF8F2FB),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: selected ? outlineColor : const Color(0xFFD8C9DF),
-          width: selected ? 3 : 2,
+          color: selected ? const Color(0xFF6433B0) : const Color(0xFFDED0F0),
+          width: 2,
         ),
-        boxShadow: selected && showPinkRing
+        boxShadow: selected
             ? const [
                 BoxShadow(
-                  color: Color(0xFFFFD9FA),
+                  color: Color(0xFFDBC7FF),
                   spreadRadius: 2,
                   blurRadius: 0,
                 ),
@@ -1501,7 +1206,7 @@ class _TemplateTileFrame extends StatelessWidget {
             : null,
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(13),
+        borderRadius: BorderRadius.circular(14),
         child: Material(
           color: Colors.transparent,
           child: InkWell(
@@ -1510,15 +1215,33 @@ class _TemplateTileFrame extends StatelessWidget {
               fit: StackFit.expand,
               children: [
                 child,
+                if (showAreaBadge)
+                  Positioned(
+                    top: 4,
+                    left: 4,
+                    child: Container(
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF2E2145),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Icon(
+                        Icons.crop_free_rounded,
+                        size: 14,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
                 if (selected)
                   Positioned(
-                    top: 5,
-                    right: 5,
+                    top: 4,
+                    right: 4,
                     child: Container(
                       width: 20,
                       height: 20,
-                      decoration: BoxDecoration(
-                        color: checkBg,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFF6433B0),
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(
@@ -1528,6 +1251,32 @@ class _TemplateTileFrame extends StatelessWidget {
                       ),
                     ),
                   ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: Container(
+                    color: const Color(0xFF2E2145),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 4,
+                    ),
+                    child: Text(
+                      caption,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: SplashTypography.fontFredoka,
+                        fontFamilyFallback: SplashTypography.fontFallbackSans,
+                        fontSize: 11,
+                        height: 1.1,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),

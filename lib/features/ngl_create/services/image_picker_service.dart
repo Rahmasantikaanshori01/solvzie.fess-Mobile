@@ -23,6 +23,8 @@ class PickedTemplateImage {
 abstract class ImagePickerService {
   Future<PickedTemplateImage?> pickTemplateImage();
 
+  Future<PickedTemplateImage?> pickMomentTemplateImage({BuildContext? context});
+
   Future<PickedTemplateImage?> pickProfileImage({
     required ImageSource source,
     BuildContext? context,
@@ -59,6 +61,56 @@ class DefaultImagePickerService implements ImagePickerService {
       );
     } catch (e) {
       debugPrint('DefaultImagePickerService error: $e');
+      rethrow;
+    }
+  }
+
+  @override
+  Future<PickedTemplateImage?> pickMomentTemplateImage({
+    BuildContext? context,
+  }) async {
+    try {
+      final XFile? picked = await _picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1920,
+        maxHeight: 1920,
+        imageQuality: 90,
+      );
+      if (picked == null) return null;
+
+      final CroppedFile? cropped = await _cropper.cropImage(
+        sourcePath: picked.path,
+        aspectRatio: const CropAspectRatio(ratioX: 9, ratioY: 16),
+        maxWidth: 1080,
+        maxHeight: 1920,
+        compressFormat: ImageCompressFormat.jpg,
+        compressQuality: 85,
+        uiSettings: [
+          AndroidUiSettings(
+            toolbarTitle: 'Potong Latar 9:16',
+            lockAspectRatio: true,
+          ),
+          IOSUiSettings(
+            title: 'Potong Latar 9:16',
+            aspectRatioLockEnabled: true,
+            resetAspectRatioEnabled: false,
+          ),
+        ],
+      );
+      if (cropped == null) return null;
+
+      final bytes = await cropped.readAsBytes();
+      if (bytes.lengthInBytes > 5 * 1024 * 1024) {
+        throw Exception('Ukuran file melebihi 5 MB');
+      }
+      return PickedTemplateImage(
+        id: DateTime.now().microsecondsSinceEpoch.toString(),
+        bytes: bytes,
+        path: kIsWeb ? null : cropped.path,
+        name: picked.name.isEmpty ? 'moment-template.jpg' : picked.name,
+      );
+    } catch (e) {
+      debugPrint('DefaultImagePickerService.pickMomentTemplateImage error: $e');
       rethrow;
     }
   }
@@ -135,6 +187,13 @@ class FakeImagePickerService implements ImagePickerService {
       throw Exception('Simulated picker error');
     }
     return nextResult;
+  }
+
+  @override
+  Future<PickedTemplateImage?> pickMomentTemplateImage({
+    BuildContext? context,
+  }) async {
+    return pickTemplateImage();
   }
 
   @override

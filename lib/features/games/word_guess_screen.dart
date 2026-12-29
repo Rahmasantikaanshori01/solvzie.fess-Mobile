@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:mobile/core/constants/colors.dart';
 import 'package:mobile/core/constants/typography.dart';
+import 'package:mobile/core/services/sound_service.dart';
 import 'package:mobile/features/games/services/word_guess_services.dart';
 import 'package:mobile/features/games/widgets/game_artwork.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -258,6 +260,7 @@ class _WordGuessScreenState extends State<WordGuessScreen>
   late final WordGuessAudioController _audio =
       widget.audioController ?? PlatformWordGuessAudioController();
   late final bool _ownsAudioController = widget.audioController == null;
+  final SoundService _sound = SoundService.instance;
   final WordGuessTiltDetector _tiltDetector = WordGuessTiltDetector();
 
   _WordView _view = _WordView.themes;
@@ -275,7 +278,8 @@ class _WordGuessScreenState extends State<WordGuessScreen>
   // Accurate wall-clock 60s round tracking
   final Stopwatch _clock = Stopwatch();
   Duration _remainingDuration = const Duration(seconds: 60);
-  int _lastUrgentSecond = -1;
+  int _lastTickSecond = -1;
+  int _lastFastTickBucket = -1;
 
   Timer? _phaseTimer;
   Timer? _roundTickTimer;
@@ -286,11 +290,26 @@ class _WordGuessScreenState extends State<WordGuessScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _sound.mutedListenable.addListener(_syncMutedFromService);
+    _audio.setMuted(_sound.isMuted);
+    _initSound();
     _remainingDuration = widget.roundDuration;
     if (widget.initialIntroSeen != null) {
       _introSeen = widget.initialIntroSeen!;
     } else {
       _loadIntroSeen();
+    }
+  }
+
+  Future<void> _initSound() async {
+    await _sound.init();
+    _syncMutedFromService();
+  }
+
+  void _syncMutedFromService() {
+    _audio.setMuted(_sound.isMuted);
+    if (mounted) {
+      setState(() {});
     }
   }
 
@@ -320,6 +339,7 @@ class _WordGuessScreenState extends State<WordGuessScreen>
       _clock.stop();
       _stopSensorListening();
       _audio.stopAll();
+      _sound.stopAll();
     } else if (state == AppLifecycleState.resumed &&
         _view == _WordView.playing &&
         !_exitDialogOpen) {
@@ -333,10 +353,12 @@ class _WordGuessScreenState extends State<WordGuessScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _sound.mutedListenable.removeListener(_syncMutedFromService);
     _phaseTimer?.cancel();
     _roundTickTimer?.cancel();
     _stopSensorListening();
     _clock.stop();
+    _sound.stopAll();
     if (_ownsAudioController) {
       _audio.dispose();
     } else {
@@ -359,11 +381,13 @@ class _WordGuessScreenState extends State<WordGuessScreen>
     _clock.stop();
     _answers.clear();
     _answerLocked = true;
-    _lastUrgentSecond = -1;
+    _lastTickSecond = -1;
+    _lastFastTickBucket = -1;
     _remainingDuration = widget.roundDuration;
     _roundWords = _buildShuffledWords(_selectedTheme);
     _countdownStep = 3;
     setState(() => _view = _WordView.countdown);
+    _sound.play(SoundEffect.countdownBeep);
     _audio.playSfx(WordGuessSfx.countdown);
     _scheduleCountdownStep();
   }
@@ -374,10 +398,12 @@ class _WordGuessScreenState extends State<WordGuessScreen>
       if (!mounted || _view != _WordView.countdown) return;
       if (_countdownStep > 1) {
         setState(() => _countdownStep--);
+        _sound.play(SoundEffect.countdownBeep);
         _audio.playSfx(WordGuessSfx.countdown);
         _scheduleCountdownStep();
       } else if (_countdownStep == 1) {
         setState(() => _countdownStep = 0); // "MULAI!"
+        _sound.play(SoundEffect.countdownGo);
         _audio.playSfx(WordGuessSfx.go);
         _scheduleCountdownStep();
       } else {
@@ -413,9 +439,16 @@ class _WordGuessScreenState extends State<WordGuessScreen>
         return;
       }
 
-      if (secs <= 5 && secs != _lastUrgentSecond) {
-        _lastUrgentSecond = secs;
-        _audio.playSfx(WordGuessSfx.urgentTick);
+      if (secs <= 10 && secs > 5 && secs != _lastTickSecond) {
+        _lastTickSecond = secs;
+        _sound.play(SoundEffect.tick);
+      } else if (secs <= 5 && remainingMs > 0) {
+        final fastBucket = (remainingMs - 1) ~/ 500;
+        if (fastBucket != _lastFastTickBucket) {
+          _lastFastTickBucket = fastBucket;
+          _sound.play(SoundEffect.tickFast);
+          _audio.playSfx(WordGuessSfx.urgentTick);
+        }
       }
       _audio.syncPhaseForSeconds(secs);
 
@@ -456,9 +489,19 @@ class _WordGuessScreenState extends State<WordGuessScreen>
     _stopSensorListening();
     _clock.stop();
 
-    _audio.playSfx(
-      action == TiltAction.correct ? WordGuessSfx.correct : WordGuessSfx.skip,
-    );
+    if (action == TiltAction.correct) {
+      _sound.play(SoundEffect.correct);
+      if (!_sound.isMuted) {
+        HapticFeedback.lightImpact();
+      }
+      _audio.playSfx(WordGuessSfx.correct);
+    } else {
+      _sound.play(SoundEffect.skip);
+      if (!_sound.isMuted) {
+        HapticFeedback.selectionClick();
+      }
+      _audio.playSfx(WordGuessSfx.skip);
+    }
 
     setState(() {
       _answers.add(action);
@@ -489,6 +532,11 @@ class _WordGuessScreenState extends State<WordGuessScreen>
     _stopSensorListening();
     _clock.stop();
     _audio.stopAll();
+    _sound.stopAll();
+    _sound.play(SoundEffect.timeUp);
+    if (!_sound.isMuted) {
+      HapticFeedback.heavyImpact();
+    }
     _audio.playSfx(WordGuessSfx.timeout);
 
     setState(() {
@@ -499,6 +547,7 @@ class _WordGuessScreenState extends State<WordGuessScreen>
     _phaseTimer?.cancel();
     _phaseTimer = Timer(widget.timeUpDuration, () {
       if (!mounted) return;
+      _sound.play(SoundEffect.score);
       setState(() => _view = _WordView.score);
     });
   }
@@ -508,8 +557,10 @@ class _WordGuessScreenState extends State<WordGuessScreen>
     _stopSensorListening();
     _clock.stop();
     _audio.stopAll();
+    _sound.stopAll();
 
     if (skipTimeUpBanner) {
+      _sound.play(SoundEffect.score);
       setState(() => _view = _WordView.score);
     } else {
       _finishByTimeout();
@@ -517,7 +568,6 @@ class _WordGuessScreenState extends State<WordGuessScreen>
   }
 
   void _onPlayPressed() {
-    _audio.playSfx(WordGuessSfx.correct);
     _tutorialOnly = false;
     if (_introSeen) {
       _enterRotateStep();
@@ -550,6 +600,7 @@ class _WordGuessScreenState extends State<WordGuessScreen>
     _stopSensorListening();
     _clock.stop();
     _audio.stopAll();
+    _sound.stopAll();
 
     switch (_view) {
       case _WordView.themes:
@@ -576,6 +627,7 @@ class _WordGuessScreenState extends State<WordGuessScreen>
     _clock.stop();
     _stopSensorListening();
     await _audio.stopAll();
+    await _sound.stopAll();
     if (!mounted) return;
 
     final shouldExit = await showDialog<bool>(
@@ -659,7 +711,10 @@ class _WordGuessScreenState extends State<WordGuessScreen>
   }
 
   void _toggleMute() {
-    setState(() => _audio.setMuted(!_audio.isMuted));
+    final nextMuted = !_sound.isMuted;
+    _sound.setMuted(nextMuted);
+    _audio.setMuted(nextMuted);
+    setState(() {});
   }
 
   String _formatSeconds(int seconds) {
@@ -934,7 +989,7 @@ class _WordGuessScreenState extends State<WordGuessScreen>
                 onTap: _handleBack,
               ),
               GameRoundButton(
-                icon: _audio.isMuted
+                icon: _sound.isMuted
                     ? Icons.volume_off_rounded
                     : Icons.volume_up_rounded,
                 tooltip: 'Senyapkan suara',
@@ -1356,10 +1411,10 @@ class _WordGuessScreenState extends State<WordGuessScreen>
                           ),
                         ),
                         const SizedBox(width: 8),
-                        TodSoundBars(active: !_audio.isMuted),
-                        if (!_audio.isMuted) const SizedBox(width: 4),
+                        TodSoundBars(active: !_sound.isMuted),
+                        if (!_sound.isMuted) const SizedBox(width: 4),
                         GameRoundButton(
-                          icon: _audio.isMuted
+                          icon: _sound.isMuted
                               ? Icons.volume_off_rounded
                               : Icons.volume_up_rounded,
                           tooltip: 'Senyapkan suara',

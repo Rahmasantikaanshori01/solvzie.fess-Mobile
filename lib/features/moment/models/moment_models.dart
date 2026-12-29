@@ -2,10 +2,16 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:mobile/features/momen/models/moment_templates.dart';
+
+export 'package:mobile/features/momen/models/moment_templates.dart';
+
+const int kMomentWishMaxLength = 200;
 
 /// Occasion definition shared across Kartu Ucapan create flow, Link cards,
 /// and the Ucapan inbox screen. Matches `DesignMobileNew/src/MomentCard.tsx`.
 class MomentOccasion {
+  final MomentType type;
   final String name;
   final String defaultTitle;
   final String detail;
@@ -13,6 +19,7 @@ class MomentOccasion {
   final Color colorB;
 
   const MomentOccasion({
+    required this.type,
     required this.name,
     required this.defaultTitle,
     required this.detail,
@@ -23,6 +30,7 @@ class MomentOccasion {
 
 const List<MomentOccasion> kMomentOccasions = [
   MomentOccasion(
+    type: MomentType.ulangTahun,
     name: 'Ulang tahun',
     defaultTitle: 'Selamat ulang tahun!',
     detail: 'Tiup lilin dan kumpulkan doa baik.',
@@ -30,6 +38,7 @@ const List<MomentOccasion> kMomentOccasions = [
     colorB: Color(0xFFF9A8C4),
   ),
   MomentOccasion(
+    type: MomentType.kelulusan,
     name: 'Kelulusan',
     defaultTitle: 'Selamat lulus!',
     detail: 'Rayakan langkah besar berikutnya.',
@@ -37,6 +46,7 @@ const List<MomentOccasion> kMomentOccasions = [
     colorB: Color(0xFFFFD166),
   ),
   MomentOccasion(
+    type: MomentType.semangatUjian,
     name: 'Semangat ujian',
     defaultTitle: 'Semangat ujiannya!',
     detail: 'Kirim dorongan sebelum hari ujian.',
@@ -44,6 +54,7 @@ const List<MomentOccasion> kMomentOccasions = [
     colorB: Color(0xFF91E8BE),
   ),
   MomentOccasion(
+    type: MomentType.anniversary,
     name: 'Anniversary',
     defaultTitle: 'Selamat anniversary!',
     detail: 'Kenang hari istimewa bersama.',
@@ -51,6 +62,7 @@ const List<MomentOccasion> kMomentOccasions = [
     colorB: Color(0xFFCCB6FF),
   ),
   MomentOccasion(
+    type: MomentType.lebaran,
     name: 'Lebaran',
     defaultTitle: 'Selamat Lebaran!',
     detail: 'Sambut hari raya dengan ucapan hangat.',
@@ -60,6 +72,34 @@ const List<MomentOccasion> kMomentOccasions = [
 ];
 
 enum MomentTemplateMode { builtin, gradient, photo }
+
+/// Uploaded user photo template paired with its custom [MomentTextSettings].
+class MomentUserTemplate {
+  final String id;
+  final String name;
+  final Uint8List bytes;
+  final MomentTextSettings settings;
+
+  const MomentUserTemplate({
+    required this.id,
+    required this.name,
+    required this.bytes,
+    this.settings = MomentTextSettings.defaults,
+  });
+
+  MomentUserTemplate copyWith({
+    String? name,
+    Uint8List? bytes,
+    MomentTextSettings? settings,
+  }) {
+    return MomentUserTemplate(
+      id: id,
+      name: name ?? this.name,
+      bytes: bytes ?? this.bytes,
+      settings: settings ?? this.settings,
+    );
+  }
+}
 
 /// Individual wish message strictly scoped to a single [MomentCardItem] via
 /// [momentId]. Completely isolated from Menfess & Songfess inbox messages.
@@ -85,6 +125,12 @@ class MomentWish {
   String get displaySender =>
       (sender != null && sender!.trim().isNotEmpty) ? sender!.trim() : 'Anonim';
 
+  String get clampedText {
+    final trimmed = text.trim();
+    if (trimmed.length <= kMomentWishMaxLength) return trimmed;
+    return trimmed.substring(0, kMomentWishMaxLength);
+  }
+
   MomentWish copyWith({bool? isRead, bool? isArchived}) {
     return MomentWish(
       id: id,
@@ -101,18 +147,22 @@ class MomentWish {
     'id': id,
     'moment_id': momentId,
     'sender': sender,
-    'text': text,
+    'text': clampedText,
     'created_at': createdAt.toIso8601String(),
     'is_read': isRead,
     'is_archived': isArchived,
   };
 
   factory MomentWish.fromJson(Map<String, dynamic> json) {
+    final rawText = json['text']?.toString() ?? '';
+    final boundedText = rawText.length <= kMomentWishMaxLength
+        ? rawText
+        : rawText.substring(0, kMomentWishMaxLength);
     return MomentWish(
       id: json['id']?.toString() ?? '',
       momentId: json['moment_id']?.toString() ?? '',
       sender: json['sender'] as String?,
-      text: json['text']?.toString() ?? '',
+      text: boundedText,
       createdAt:
           DateTime.tryParse(json['created_at']?.toString() ?? '') ??
           DateTime.now(),
@@ -133,6 +183,7 @@ class MomentCardItem {
   final MomentTemplateMode templateMode;
   final String? photoBase64;
   final bool reverseGradient;
+  final MomentTextSettings? textSettings;
   final DateTime createdAt;
   final List<MomentWish> wishes;
 
@@ -146,12 +197,27 @@ class MomentCardItem {
     this.templateMode = MomentTemplateMode.builtin,
     this.photoBase64,
     this.reverseGradient = false,
+    this.textSettings,
     required this.createdAt,
     this.wishes = const [],
   });
 
   MomentOccasion get occasion =>
       kMomentOccasions[occasionIndex.clamp(0, kMomentOccasions.length - 1)];
+
+  MomentType get momentType => occasion.type;
+
+  MomentTemplateConfig get templateConfig =>
+      momentTemplateForIndex(occasionIndex);
+
+  MomentTextSettings get effectiveTextSettings =>
+      textSettings ?? templateConfig.defaultSettings;
+
+  Rect get textArea => effectiveTextSettings.box;
+
+  MomentTextColorMode get textColorMode => effectiveTextSettings.colorMode;
+
+  MomentTextAlign get textAlign => effectiveTextSettings.align;
 
   String get displayLink => 'solvzie.fess/momen/$slug';
   String get publicLink => 'https://$displayLink';
@@ -185,6 +251,7 @@ class MomentCardItem {
     List<MomentWish>? wishes,
     String? title,
     String? recipient,
+    MomentTextSettings? textSettings,
   }) {
     return MomentCardItem(
       id: id,
@@ -196,6 +263,7 @@ class MomentCardItem {
       templateMode: templateMode,
       photoBase64: photoBase64,
       reverseGradient: reverseGradient,
+      textSettings: textSettings ?? this.textSettings,
       createdAt: createdAt,
       wishes: wishes ?? this.wishes,
     );
@@ -211,6 +279,7 @@ class MomentCardItem {
     'template_mode': templateMode.name,
     'photo_base64': photoBase64,
     'reverse_gradient': reverseGradient,
+    if (textSettings != null) 'text_settings': textSettings!.toJson(),
     'created_at': createdAt.toIso8601String(),
     'wishes': wishes.map((w) => w.toJson()).toList(),
   };
@@ -234,6 +303,15 @@ class MomentCardItem {
         }
       }
     }
+    MomentTextSettings? parsedSettings;
+    final rawSettings = json['text_settings'];
+    if (rawSettings is Map<String, dynamic>) {
+      parsedSettings = MomentTextSettings.fromJson(rawSettings);
+    } else if (rawSettings is Map) {
+      parsedSettings = MomentTextSettings.fromJson(
+        Map<String, dynamic>.from(rawSettings),
+      );
+    }
     return MomentCardItem(
       id: json['id']?.toString() ?? '',
       ownerId: json['owner_id']?.toString() ?? '',
@@ -244,6 +322,7 @@ class MomentCardItem {
       templateMode: mode,
       photoBase64: json['photo_base64'] as String?,
       reverseGradient: json['reverse_gradient'] == true,
+      textSettings: parsedSettings,
       createdAt:
           DateTime.tryParse(json['created_at']?.toString() ?? '') ??
           DateTime.now(),

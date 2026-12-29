@@ -218,6 +218,27 @@ Future<void> showPremiumLockedDialog(
   );
 }
 
+/// Gates [onGranted] behind [isPremium]. Shows [showPremiumLockedDialog]
+/// when the active account does not have Premium access.
+void requirePremium(
+  BuildContext context, {
+  required bool isPremium,
+  required VoidCallback onGranted,
+  required VoidCallback onViewPremium,
+  String description =
+      'Fitur ini khusus pengguna premium. Buka sekarang untuk memainkannya.',
+}) {
+  if (isPremium) {
+    onGranted();
+  } else {
+    showPremiumLockedDialog(
+      context,
+      description: description,
+      onViewPremium: onViewPremium,
+    );
+  }
+}
+
 /// Bottom sheet "Mau buat apa?" opened from HomeScreen's "Buat NGL baru" button.
 Future<void> showHomeCreateSheet(
   BuildContext context, {
@@ -359,14 +380,12 @@ Future<void> showHomeCreateSheet(
                         ),
                   onTap: () {
                     Navigator.of(sheetContext).pop();
-                    if (isPremium) {
-                      onCreateMoment();
-                    } else {
-                      showPremiumLockedDialog(
-                        context,
-                        onViewPremium: onViewPremium,
-                      );
-                    }
+                    requirePremium(
+                      context,
+                      isPremium: isPremium,
+                      onGranted: onCreateMoment,
+                      onViewPremium: onViewPremium,
+                    );
                   },
                 ),
               ),

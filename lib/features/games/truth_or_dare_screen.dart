@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:mobile/core/constants/colors.dart';
 import 'package:mobile/core/constants/typography.dart';
+import 'package:mobile/core/services/sound_service.dart';
 import 'package:mobile/features/games/widgets/game_artwork.dart';
 import 'package:mobile/features/premium/screens/premium_screen.dart';
 import 'package:mobile/features/splash/widgets/fish_painter.dart';
@@ -55,7 +55,7 @@ class TruthOrDareScreen extends StatefulWidget {
 }
 
 class _TruthOrDareScreenState extends State<TruthOrDareScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   static const int _maxPlayers = 6;
 
   static const List<_TodDeck> _decks = [
@@ -137,39 +137,33 @@ class _TruthOrDareScreenState extends State<TruthOrDareScreen>
   double _rotation = 0.0;
   double _startRotation = 0.0;
   double _targetRotation = 0.0;
-  bool _muted = false;
+  final SoundService _sound = SoundService.instance;
+  late bool _muted = _sound.isMuted;
   Timer? _landedTimer;
-  Timer? _soundTickTimer;
 
   late final AnimationController _spinCtrl;
   late final Animation<double> _spinAnim;
 
-  void _stopSpinAudio() {
-    _soundTickTimer?.cancel();
-    _soundTickTimer = null;
+  void _syncMutedFromService() {
+    if (!mounted) return;
+    setState(() => _muted = _sound.isMuted);
   }
 
-  void _playChime() {
-    if (_muted) return;
-    SystemSound.play(SystemSoundType.click);
+  void _stopSpinAudio() {
+    _sound.stopLoop();
   }
 
   void _startSpinAudio() {
-    _stopSpinAudio();
     if (_muted) return;
-    _playChime();
-    _soundTickTimer = Timer.periodic(const Duration(milliseconds: 220), (_) {
-      if (!mounted || _stage != _TodStage.spin || _muted) {
-        _stopSpinAudio();
-        return;
-      }
-      SystemSound.play(SystemSoundType.click);
-    });
+    _sound.startLoop(SoundEffect.spinLoop);
   }
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _sound.mutedListenable.addListener(_syncMutedFromService);
+    _initSound();
     _spinCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2600),
@@ -188,6 +182,7 @@ class _TruthOrDareScreenState extends State<TruthOrDareScreen>
     _spinCtrl.addStatusListener((status) {
       if (status == AnimationStatus.completed && mounted) {
         _stopSpinAudio();
+        _sound.play(SoundEffect.spinStop);
         setState(() {
           _hits.add(_players[_winnerIndex].id);
           _stage = _TodStage.landed;
@@ -202,9 +197,25 @@ class _TruthOrDareScreenState extends State<TruthOrDareScreen>
     });
   }
 
+  Future<void> _initSound() async {
+    await _sound.init();
+    _syncMutedFromService();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached) {
+      _sound.stopAll();
+    }
+  }
+
   @override
   void dispose() {
-    _stopSpinAudio();
+    WidgetsBinding.instance.removeObserver(this);
+    _sound.mutedListenable.removeListener(_syncMutedFromService);
+    _sound.stopAll();
     _landedTimer?.cancel();
     _spinCtrl.dispose();
     super.dispose();
@@ -436,6 +447,8 @@ class _TruthOrDareScreenState extends State<TruthOrDareScreen>
                         leadingIcon: Icons.add_rounded,
                         onPressed: canAdd
                             ? () {
+                                _sound.play(SoundEffect.tap);
+                                _sound.play(SoundEffect.pop);
                                 setState(() {
                                   _players.add(
                                     _TodPlayer(
@@ -461,6 +474,7 @@ class _TruthOrDareScreenState extends State<TruthOrDareScreen>
   }
 
   void _confirmFinish() {
+    _sound.stopAll();
     showDialog<void>(
       context: context,
       barrierColor: const Color(0xCC0B4054),
@@ -519,6 +533,8 @@ class _TruthOrDareScreenState extends State<TruthOrDareScreen>
                   variant: GameButtonVariant.outline,
                   onPressed: () {
                     Navigator.of(dialogCtx).pop();
+                    _sound.stopAll();
+                    _sound.play(SoundEffect.gameOver);
                     setState(() => _stage = _TodStage.results);
                   },
                 ),
@@ -531,6 +547,7 @@ class _TruthOrDareScreenState extends State<TruthOrDareScreen>
   }
 
   void _replay() {
+    _sound.play(SoundEffect.tap);
     setState(() {
       _stage = _TodStage.players;
       _log.clear();
@@ -617,12 +634,9 @@ class _TruthOrDareScreenState extends State<TruthOrDareScreen>
                                           : Icons.volume_up_rounded,
                                       tooltip: 'Senyapkan suara',
                                       onTap: () {
-                                        setState(() => _muted = !_muted);
-                                        if (_muted) {
-                                          _stopSpinAudio();
-                                        } else if (_stage == _TodStage.spin) {
-                                          _startSpinAudio();
-                                        }
+                                        final nextMuted = !_muted;
+                                        setState(() => _muted = nextMuted);
+                                        _sound.setMuted(nextMuted);
                                       },
                                     ),
                                   ],
@@ -693,14 +707,20 @@ class _TruthOrDareScreenState extends State<TruthOrDareScreen>
           label: 'Lanjut',
           trailingIcon: Icons.chevron_right_rounded,
           onPressed: _players.length >= 2
-              ? () => setState(() => _stage = _TodStage.deck)
+              ? () {
+                  _sound.play(SoundEffect.tap);
+                  setState(() => _stage = _TodStage.deck);
+                }
               : null,
         );
       case _TodStage.deck:
         return GameActionButton(
           label: 'Lanjut',
           trailingIcon: Icons.chevron_right_rounded,
-          onPressed: () => _spinWheel(1),
+          onPressed: () {
+            _sound.play(SoundEffect.tap);
+            _spinWheel(1);
+          },
         );
       case _TodStage.prompt:
         return GameActionButton(
@@ -708,6 +728,7 @@ class _TruthOrDareScreenState extends State<TruthOrDareScreen>
           variant: GameButtonVariant.yellow,
           leadingIcon: Icons.check_rounded,
           onPressed: () {
+            _sound.play(SoundEffect.tap);
             _log.add((playerId: _players[_winnerIndex].id, isTruth: _isTruth));
             _spinWheel(_roundNumber + 1);
           },
@@ -827,7 +848,10 @@ class _TruthOrDareScreenState extends State<TruthOrDareScreen>
               for (var i = 0; i < _players.length; i++) ...[
                 _PlayerCard(
                   player: _players[i],
-                  onDelete: () => setState(() => _players.removeAt(i)),
+                  onDelete: () {
+                    _sound.play(SoundEffect.pop);
+                    setState(() => _players.removeAt(i));
+                  },
                 ),
                 const SizedBox(height: 12),
               ],
@@ -837,7 +861,10 @@ class _TruthOrDareScreenState extends State<TruthOrDareScreen>
               leadingIcon: Icons.add_rounded,
               onPressed: _players.length >= _maxPlayers
                   ? null
-                  : _showAddPlayerSheet,
+                  : () {
+                      _sound.play(SoundEffect.tap);
+                      _showAddPlayerSheet();
+                    },
             ),
             if (_players.length >= _maxPlayers) ...[
               const SizedBox(height: 10),
@@ -1059,7 +1086,7 @@ class _TruthOrDareScreenState extends State<TruthOrDareScreen>
                       color: const Color(0xFFB4EBF5),
                       glyph: TodGlyph.bulb,
                       onTap: () {
-                        _playChime();
+                        _sound.play(SoundEffect.cardFlip);
                         setState(() {
                           _isTruth = true;
                           _stage = _TodStage.prompt;
@@ -1078,7 +1105,7 @@ class _TruthOrDareScreenState extends State<TruthOrDareScreen>
                       color: const Color(0xFFF9A8C4),
                       glyph: TodGlyph.fire,
                       onTap: () {
-                        _playChime();
+                        _sound.play(SoundEffect.cardFlip);
                         setState(() {
                           _isTruth = false;
                           _stage = _TodStage.prompt;

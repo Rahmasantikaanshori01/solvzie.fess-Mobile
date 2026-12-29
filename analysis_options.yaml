@@ -17,6 +17,7 @@ analyzer:
     - windows/**
     - macos/**
     - linux/**
+    - DesignMobileNew/**
 
 include: package:flutter_lints/flutter.yaml
 

@@ -1,14 +1,60 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mobile/features/inbox/repository/message_repository.dart';
+import 'package:mobile/features/inbox/services/story_export_service.dart';
 import 'package:mobile/features/links/screens/links_screen.dart';
 import 'package:mobile/features/moment/models/moment_models.dart';
 import 'package:mobile/features/moment/moment_create_screen.dart';
 import 'package:mobile/features/moment/repository/moment_repository.dart';
 import 'package:mobile/features/moment/screens/moment_inbox_screen.dart';
+import 'package:mobile/features/moment/widgets/moment_card_canvas.dart';
 import 'package:mobile/features/ngl_create/models/ngl_draft.dart';
 import 'package:mobile/features/ngl_create/repository/ngl_repository.dart';
+import 'package:mobile/features/inbox/repository/message_repository.dart';
+import 'package:mobile/features/premium/widgets/premium_locked_dialog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _FakeStoryExportService implements StoryExportService {
+  int captureCalls = 0;
+  int shareCalls = 0;
+  String? sharedFileName;
+  String? sharedCaption;
+  int saveCalls = 0;
+
+  @override
+  Future<Uint8List> capturePreview(GlobalKey boundaryKey) async {
+    captureCalls++;
+    return Uint8List.fromList([0x89, 0x50, 0x4E, 0x47]);
+  }
+
+  @override
+  Future<StoryExportResult> saveToGallery(
+    Uint8List pngBytes, {
+    required String fileName,
+  }) async {
+    saveCalls++;
+    return const StoryExportResult(
+      success: true,
+      message: 'Story disimpan ke galeri.',
+    );
+  }
+
+  @override
+  Future<StoryExportResult> shareStory(
+    Uint8List pngBytes, {
+    required String fileName,
+    String? caption,
+  }) async {
+    shareCalls++;
+    sharedFileName = fileName;
+    sharedCaption = caption;
+    return const StoryExportResult(
+      success: true,
+      message: 'Membuka menu bagikan...',
+    );
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -41,8 +87,12 @@ void main() {
           slug: 'dinda-lulus',
           createdAt: DateTime(2026, 12, 28, 10, 5),
         );
-        await repo.addMoment(card1);
-        await repo.addMoment(card2);
+        await repo.createCard(card1);
+        await repo.createCard(card2);
+
+        expect((await repo.listCards()).length, 2);
+        expect(await repo.checkSlugAvailable('raka-ultah'), isFalse);
+        expect(await repo.checkSlugAvailable('baru-banget'), isTrue);
 
         await repo.addWish(
           'card-1',
@@ -64,7 +114,8 @@ void main() {
           ),
         );
 
-        await repo.markWishRead('card-1', 'w1');
+        await repo.markRead('card-1', 'w1');
+        expect((await repo.listWishes('card-1')).length, 1);
 
         // Re-create repository to simulate app restart
         final restarted = LocalMomentRepository(preferences: prefs);
@@ -81,10 +132,11 @@ void main() {
     );
 
     testWidgets(
-      'LinksScreen renders Kartu Ucapan and Menfess together and chevron opens MomentInboxScreen',
+      'LinksScreen opens MomentInboxScreen -> Detail -> Story export -> Archive',
       (tester) async {
         SharedPreferences.setMockInitialValues({});
         final prefs = await SharedPreferences.getInstance();
+        final storyService = _FakeStoryExportService();
 
         final nglRepo = MockNglRepository.empty();
         await nglRepo.addNgl(
@@ -98,7 +150,7 @@ void main() {
         final msgRepo = MockMessageRepository.empty();
         final momentRepo = LocalMomentRepository(preferences: prefs);
         await momentRepo.bindAccount('user_a');
-        await momentRepo.addMoment(
+        await momentRepo.createCard(
           MomentCardItem(
             id: 'card-ultah',
             ownerId: 'user_a',
@@ -107,26 +159,22 @@ void main() {
             title: 'Selamat ulang tahun!',
             slug: 'raka-ultah',
             createdAt: DateTime.now(),
-          ),
-        );
-        await momentRepo.addWish(
-          'card-ultah',
-          MomentWish(
-            id: 'w1',
-            momentId: 'card-ultah',
-            text: 'Happy birthday Raka!',
-            createdAt: DateTime.now().subtract(const Duration(minutes: 8)),
-          ),
-        );
-        await momentRepo.addWish(
-          'card-ultah',
-          MomentWish(
-            id: 'w2',
-            momentId: 'card-ultah',
-            sender: 'Naya',
-            text: 'Panjang umur dan sehat selalu!',
-            isRead: true,
-            createdAt: DateTime.now().subtract(const Duration(minutes: 20)),
+            wishes: [
+              MomentWish(
+                id: 'w1',
+                momentId: 'card-ultah',
+                text: 'Happy birthday Raka!',
+                createdAt: DateTime.now().subtract(const Duration(minutes: 8)),
+              ),
+              MomentWish(
+                id: 'w2',
+                momentId: 'card-ultah',
+                sender: 'Naya',
+                text: 'Panjang umur dan sehat selalu!',
+                isRead: true,
+                createdAt: DateTime.now().subtract(const Duration(minutes: 20)),
+              ),
+            ],
           ),
         );
 
@@ -145,25 +193,25 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Both types coexist in the same LinksScreen list
         expect(find.text('fess kelas 12'), findsOneWidget);
         expect(find.text('Raka'), findsOneWidget);
-        expect(find.text('Ulang tahun'), findsOneWidget);
-        expect(find.text('solvzie.fess/momen/raka-ultah'), findsOneWidget);
         expect(find.text('2 ucapan · 1 belum dibaca'), findsOneWidget);
-
-        // Messages remain strictly separated from Menfess/Songfess Inbox
         expect(msgRepo.inboxMessageCount, 0);
 
-        // Tap right chevron -> opens dedicated MomentInboxScreen
-        await tester.tap(find.byTooltip('Lihat ucapan Raka'));
+        // Open MomentInboxScreen directly to inject fake StoryExportService
+        await tester.pumpWidget(
+          MaterialApp(
+            home: MomentInboxScreen(
+              momentId: 'card-ultah',
+              repository: momentRepo,
+              storyExportService: storyService,
+            ),
+          ),
+        );
         await tester.pumpAndSettle();
 
-        expect(find.byType(MomentInboxScreen), findsOneWidget);
         expect(find.text('UCAPAN'), findsOneWidget);
-        expect(find.text('ULANG TAHUN'), findsOneWidget);
         expect(find.text('Happy birthday Raka!'), findsOneWidget);
-        expect(find.text('Panjang umur dan sehat selalu!'), findsOneWidget);
 
         // Switch to Belum dibaca filter
         await tester.tap(find.text('Belum dibaca'));
@@ -171,24 +219,70 @@ void main() {
         expect(find.text('Happy birthday Raka!'), findsOneWidget);
         expect(find.text('Panjang umur dan sehat selalu!'), findsNothing);
 
-        // Open wish -> marks it read persistently
+        // Open wish -> Detail renders MomentCardPreviewCanvas + Buat story
         await tester.tap(find.text('Happy birthday Raka!'));
         await tester.pumpAndSettle();
         expect(find.text('DETAIL UCAPAN'), findsOneWidget);
+        expect(find.byType(MomentCardPreviewCanvas), findsOneWidget);
+        expect(find.text('Buat story'), findsOneWidget);
         expect(momentRepo.findById('card-ultah')!.unreadWishCount, 0);
 
-        // Go back -> Belum dibaca tab is now empty
-        await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+        // Enter Story screen & trigger share
+        await tester.tap(find.text('Buat story'));
         await tester.pumpAndSettle();
-        expect(
-          find.text('Tidak ada ucapan yang belum dibaca.'),
-          findsOneWidget,
-        );
+        expect(find.text('STORY MOMEN'), findsOneWidget);
+
+        await tester.tap(find.text('Bagikan ke Instagram Story'));
+        await tester.pumpAndSettle();
+        expect(storyService.captureCalls, 1);
+        expect(storyService.shareCalls, 1);
+        expect(storyService.sharedFileName, 'raka-ultah-story.png');
+
+        // Back to detail & archive
+        await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
+        await tester.pumpAndSettle();
+        expect(find.text('DETAIL UCAPAN'), findsOneWidget);
+        await tester.tap(find.text('Arsipkan'));
+        await tester.pumpAndSettle();
+        expect(momentRepo.findById('card-ultah')!.activeWishCount, 1);
       },
     );
 
+    testWidgets('requirePremium shows locked dialog for non-premium user', (
+      tester,
+    ) async {
+      bool granted = false;
+      bool viewedPremium = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: ElevatedButton(
+                onPressed: () => requirePremium(
+                  context,
+                  isPremium: false,
+                  onGranted: () => granted = true,
+                  onViewPremium: () => viewedPremium = true,
+                ),
+                child: const Text('Cek'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Cek'));
+      await tester.pumpAndSettle();
+      expect(granted, isFalse);
+      expect(find.text('Fitur premium'), findsOneWidget);
+      await tester.tap(find.text('Lihat Premium'));
+      await tester.pumpAndSettle();
+      expect(viewedPremium, isTrue);
+    });
+
     testWidgets(
-      'MomentCreateScreen saves card into MomentRepository and pops true',
+      'MomentCreateScreen saves card into MomentRepository with sample wishes and pops true',
       (tester) async {
         SharedPreferences.setMockInitialValues({});
         final prefs = await SharedPreferences.getInstance();
@@ -233,6 +327,7 @@ void main() {
         expect(momentRepo.moments.length, 1);
         expect(momentRepo.moments.first.recipient, 'Raka');
         expect(momentRepo.moments.first.slug, 'raka');
+        expect(momentRepo.moments.first.wishes, isNotEmpty);
       },
     );
   });

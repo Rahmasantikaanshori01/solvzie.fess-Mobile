@@ -1,22 +1,29 @@
 import 'package:flutter/material.dart';
 import 'package:mobile/core/constants/colors.dart';
 import 'package:mobile/core/constants/typography.dart';
+import 'package:mobile/features/inbox/services/story_export_service.dart';
+import 'package:mobile/features/inbox/widgets/inbox_header.dart';
+import 'package:mobile/features/inbox/widgets/story_export_canvas.dart';
 import 'package:mobile/features/moment/models/moment_models.dart';
 import 'package:mobile/features/moment/repository/moment_repository.dart';
 import 'package:mobile/features/moment/widgets/moment_artwork.dart';
-import 'package:mobile/features/premium/screens/premium_screen.dart';
+import 'package:mobile/features/moment/widgets/moment_card_canvas.dart';
 
-/// Dedicated "UCAPAN" screen for wishes sent to a single [MomentCardItem].
+enum _InboxView { list, detail, story }
+
+/// Dedicated "UCAPAN" screen for wishes sent to a single [MomentCardItem],
+/// including `DETAIL UCAPAN` and `STORY MOMEN` (`StoryExportService` 1080x1920).
 /// Completely isolated from Menfess & Songfess Inbox.
-/// Ported from `MomentInbox` in `DesignMobileNew/src/MomentCard.tsx`.
 class MomentInboxScreen extends StatefulWidget {
   final String momentId;
   final MomentRepository repository;
+  final StoryExportService? storyExportService;
 
   const MomentInboxScreen({
     super.key,
     required this.momentId,
     required this.repository,
+    this.storyExportService,
   });
 
   @override
@@ -24,8 +31,15 @@ class MomentInboxScreen extends StatefulWidget {
 }
 
 class _MomentInboxScreenState extends State<MomentInboxScreen> {
+  final GlobalKey _storyExportKey = GlobalKey();
+  late final StoryExportService _storyExportService =
+      widget.storyExportService ?? DefaultStoryExportService();
+
   bool _unreadOnly = false;
   String? _selectedWishId;
+  _InboxView _view = _InboxView.list;
+  bool _exporting = false;
+  String? _storyNotice;
 
   String _formatElapsed(DateTime createdAt) {
     final diff = DateTime.now().difference(createdAt);
@@ -36,11 +50,76 @@ class _MomentInboxScreenState extends State<MomentInboxScreen> {
   }
 
   void _handleBack() {
-    if (_selectedWishId != null) {
-      setState(() => _selectedWishId = null);
+    if (_view == _InboxView.story) {
+      setState(() {
+        _storyNotice = null;
+        _view = _InboxView.detail;
+      });
+      return;
+    }
+    if (_view == _InboxView.detail || _selectedWishId != null) {
+      setState(() {
+        _selectedWishId = null;
+        _storyNotice = null;
+        _view = _InboxView.list;
+      });
       return;
     }
     Navigator.of(context).pop();
+  }
+
+  Future<void> _exportStory({
+    required MomentCardItem item,
+    required bool saveOnly,
+  }) async {
+    if (_exporting) return;
+    setState(() {
+      _exporting = true;
+      _storyNotice = null;
+    });
+    try {
+      // Ensure offscreen RepaintBoundary paints visible card and watermark
+      // before capturePreview rasterizes at 3.0x (1080x1920).
+      WidgetsBinding.instance.scheduleFrame();
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+
+      final pngBytes = await _storyExportService.capturePreview(
+        _storyExportKey,
+      );
+      final fileName = '${item.slug}-story.png';
+      if (saveOnly) {
+        final result = await _storyExportService.saveToGallery(
+          pngBytes,
+          fileName: fileName,
+        );
+        if (!mounted) return;
+        setState(() {
+          _storyNotice = result.success
+              ? result.message
+              : 'Belum bisa menyimpan ke galeri. Coba izinkan akses media.';
+        });
+      } else {
+        final result = await _storyExportService.shareStory(
+          pngBytes,
+          fileName: fileName,
+          caption: item.displayTitle,
+        );
+        if (!mounted) return;
+        setState(() {
+          _storyNotice = result.message.isNotEmpty
+              ? result.message
+              : 'Pilih Instagram Story jika tersedia di menu bagikan.';
+        });
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _storyNotice = 'Gambar story belum bisa dibuat. Coba lagi.';
+      });
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
   }
 
   @override
@@ -54,176 +133,161 @@ class _MomentInboxScreenState extends State<MomentInboxScreen> {
         child: SizedBox(
           width: compositionWidth,
           height: double.infinity,
-          child: DecoratedBox(
-            decoration: const BoxDecoration(color: Color(0xFF1B5F78)),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                const Positioned.fill(
-                  child: CustomPaint(painter: PremiumGridPainter()),
-                ),
-                SafeArea(
-                  bottom: false,
-                  child: ListenableBuilder(
-                    listenable: widget.repository,
-                    builder: (context, _) {
-                      final item = widget.repository.findById(widget.momentId);
-                      if (item == null) {
-                        return _buildNotFound();
-                      }
+          child: InboxGridBackground(
+            child: SafeArea(
+              bottom: false,
+              child: ListenableBuilder(
+                listenable: widget.repository,
+                builder: (context, _) {
+                  final item = widget.repository.findById(widget.momentId);
+                  if (item == null) {
+                    return _buildNotFound();
+                  }
 
-                      final occasion = item.occasion;
-                      final activeWishes = item.activeWishes;
-                      final selectedWish = _selectedWishId == null
-                          ? null
-                          : activeWishes
-                                .where((w) => w.id == _selectedWishId)
-                                .firstOrNull;
+                  final occasion = item.occasion;
+                  final activeWishes = item.activeWishes;
+                  final selectedWish = _selectedWishId == null
+                      ? null
+                      : activeWishes
+                            .where((w) => w.id == _selectedWishId)
+                            .firstOrNull;
 
-                      if (selectedWish != null) {
-                        return _buildDetailView(item, selectedWish, occasion);
-                      }
+                  if (_view == _InboxView.story && selectedWish != null) {
+                    return _buildStoryView(item, selectedWish);
+                  }
+                  if (_view == _InboxView.detail && selectedWish != null) {
+                    return _buildDetailView(item, selectedWish);
+                  }
 
-                      final visible = _unreadOnly
-                          ? activeWishes.where((w) => !w.isRead).toList()
-                          : activeWishes;
+                  final visible = _unreadOnly
+                      ? activeWishes.where((w) => !w.isRead).toList()
+                      : activeWishes;
 
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _buildHeader(title: 'UCAPAN', badge: occasion.name),
-                          Expanded(
-                            child: SingleChildScrollView(
-                              physics: const BouncingScrollPhysics(),
-                              padding: EdgeInsets.fromLTRB(
-                                16,
-                                6,
-                                16,
-                                24 + MediaQuery.paddingOf(context).bottom,
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Text.rich(
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildHeader(title: 'UCAPAN', badge: occasion.name),
+                      Expanded(
+                        child: SingleChildScrollView(
+                          physics: const BouncingScrollPhysics(),
+                          padding: EdgeInsets.fromLTRB(
+                            16,
+                            6,
+                            16,
+                            24 + MediaQuery.paddingOf(context).bottom,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text.rich(
+                                TextSpan(
+                                  children: [
+                                    const TextSpan(text: 'Ucapan untuk '),
                                     TextSpan(
-                                      children: [
-                                        const TextSpan(text: 'Ucapan untuk '),
-                                        TextSpan(
-                                          text: item.recipient,
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                        const TextSpan(text: '.'),
-                                      ],
+                                      text: item.recipient,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                     ),
+                                    const TextSpan(text: '.'),
+                                  ],
+                                ),
+                                style: const TextStyle(
+                                  fontFamily: SplashTypography.fontInter,
+                                  fontFamilyFallback:
+                                      SplashTypography.fontFallbackSans,
+                                  fontSize: 14,
+                                  color: SplashColors.white,
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _FilterTabButton(
+                                      label: 'Semua',
+                                      selected: !_unreadOnly,
+                                      onTap: () =>
+                                          setState(() => _unreadOnly = false),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: _FilterTabButton(
+                                      label: 'Belum dibaca',
+                                      selected: _unreadOnly,
+                                      onTap: () =>
+                                          setState(() => _unreadOnly = true),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 16),
+                              if (visible.isEmpty)
+                                Container(
+                                  padding: const EdgeInsets.all(20),
+                                  decoration: BoxDecoration(
+                                    color: SplashColors.white,
+                                    borderRadius: BorderRadius.circular(24),
+                                    border: Border.all(
+                                      color: SplashColors.magenta,
+                                      width: 3,
+                                    ),
+                                    boxShadow: const [
+                                      BoxShadow(
+                                        color: Color(0xFF123F57),
+                                        offset: Offset(0, 5),
+                                        blurRadius: 0,
+                                      ),
+                                    ],
+                                  ),
+                                  child: Text(
+                                    _unreadOnly
+                                        ? 'Tidak ada ucapan yang belum dibaca.'
+                                        : 'Belum ada ucapan.',
+                                    textAlign: TextAlign.center,
                                     style: const TextStyle(
                                       fontFamily: SplashTypography.fontInter,
                                       fontFamilyFallback:
                                           SplashTypography.fontFallbackSans,
                                       fontSize: 14,
-                                      color: SplashColors.white,
+                                      color: SplashColors.ink,
                                     ),
                                   ),
-                                  const SizedBox(height: 14),
-
-                                  // Filter tabs: Semua / Belum dibaca
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: _FilterTabButton(
-                                          label: 'Semua',
-                                          selected: !_unreadOnly,
-                                          onTap: () => setState(
-                                            () => _unreadOnly = false,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: _FilterTabButton(
-                                          label: 'Belum dibaca',
-                                          selected: _unreadOnly,
-                                          onTap: () => setState(
-                                            () => _unreadOnly = true,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
+                                )
+                              else
+                                for (var i = 0; i < visible.length; i++) ...[
+                                  _WishListCard(
+                                    wish: visible[i],
+                                    occasionIndex: item.occasionIndex,
+                                    occasionColor: occasion.colorA,
+                                    timeLabel: _formatElapsed(
+                                      visible[i].createdAt,
+                                    ),
+                                    onTap: () async {
+                                      await widget.repository.markWishRead(
+                                        item.id,
+                                        visible[i].id,
+                                      );
+                                      if (!mounted) return;
+                                      setState(() {
+                                        _selectedWishId = visible[i].id;
+                                        _view = _InboxView.detail;
+                                        _storyNotice = null;
+                                      });
+                                    },
                                   ),
-                                  const SizedBox(height: 16),
-
-                                  if (visible.isEmpty)
-                                    Container(
-                                      padding: const EdgeInsets.all(20),
-                                      decoration: BoxDecoration(
-                                        color: SplashColors.white,
-                                        borderRadius: BorderRadius.circular(24),
-                                        border: Border.all(
-                                          color: SplashColors.magenta,
-                                          width: 3,
-                                        ),
-                                        boxShadow: const [
-                                          BoxShadow(
-                                            color: Color(0xFF123F57),
-                                            offset: Offset(0, 5),
-                                            blurRadius: 0,
-                                          ),
-                                        ],
-                                      ),
-                                      child: Text(
-                                        _unreadOnly
-                                            ? 'Tidak ada ucapan yang belum dibaca.'
-                                            : 'Belum ada ucapan.',
-                                        textAlign: TextAlign.center,
-                                        style: const TextStyle(
-                                          fontFamily:
-                                              SplashTypography.fontInter,
-                                          fontFamilyFallback:
-                                              SplashTypography.fontFallbackSans,
-                                          fontSize: 14,
-                                          color: SplashColors.ink,
-                                        ),
-                                      ),
-                                    )
-                                  else
-                                    for (
-                                      var i = 0;
-                                      i < visible.length;
-                                      i++
-                                    ) ...[
-                                      _WishListCard(
-                                        wish: visible[i],
-                                        occasionIndex: item.occasionIndex,
-                                        occasionColor: occasion.colorA,
-                                        timeLabel: _formatElapsed(
-                                          visible[i].createdAt,
-                                        ),
-                                        onTap: () async {
-                                          await widget.repository.markWishRead(
-                                            item.id,
-                                            visible[i].id,
-                                          );
-                                          if (!mounted) return;
-                                          setState(
-                                            () =>
-                                                _selectedWishId = visible[i].id,
-                                          );
-                                        },
-                                      ),
-                                      if (i < visible.length - 1)
-                                        const SizedBox(height: 12),
-                                    ],
+                                  if (i < visible.length - 1)
+                                    const SizedBox(height: 12),
                                 ],
-                              ),
-                            ),
+                            ],
                           ),
-                        ],
-                      );
-                    },
-                  ),
-                ),
-              ],
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
             ),
           ),
         ),
@@ -231,281 +295,231 @@ class _MomentInboxScreenState extends State<MomentInboxScreen> {
     );
   }
 
-  Widget _buildDetailView(
-    MomentCardItem item,
-    MomentWish wish,
-    MomentOccasion occasion,
-  ) {
+  Widget _buildDetailView(MomentCardItem item, MomentWish wish) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildHeader(title: 'DETAIL UCAPAN'),
+        _buildHeader(title: 'DETAIL UCAPAN', topPadding: 26),
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-              decoration: BoxDecoration(
-                color: SplashColors.white,
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: SplashColors.magenta, width: 3),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0xFF123F57),
-                    offset: Offset(0, 5),
-                    blurRadius: 0,
-                  ),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    '“',
-                    style: TextStyle(
-                      fontFamily: SplashTypography.fontFredoka,
-                      fontFamilyFallback: SplashTypography.fontFallbackSans,
-                      fontSize: 64,
-                      height: 0.85,
-                      color: Color(0xFF8C24A0),
-                    ),
-                  ),
-                  Text(
-                    wish.text,
-                    style: const TextStyle(
-                      fontFamily: SplashTypography.fontFredoka,
-                      fontFamilyFallback: SplashTypography.fontFallbackSans,
-                      fontSize: 24,
-                      height: 1.25,
-                      fontWeight: FontWeight.w600,
-                      color: SplashColors.ink,
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  Text(
-                    'Dari: ${wish.displaySender}',
-                    style: const TextStyle(
-                      fontFamily: SplashTypography.fontInter,
-                      fontFamilyFallback: SplashTypography.fontFallbackSans,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: SplashColors.ink,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: occasion.colorA,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: Colors.white),
-                    ),
-                    child: Text(
-                      occasion.name,
-                      style: const TextStyle(
-                        fontFamily: SplashTypography.fontSpaceMono,
-                        fontFamilyFallback: SplashTypography.fontFallbackMono,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: SplashColors.ink,
-                      ),
-                    ),
-                  ),
-                ],
+            physics: const BouncingScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 20),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 336),
+                child: MomentCardPreviewCanvas.fromCard(item: item, wish: wish),
               ),
             ),
           ),
         ),
-        Container(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            12,
-            16,
-            18 + MediaQuery.paddingOf(context).bottom,
-          ),
-          decoration: BoxDecoration(
-            color: const Color(0xFF154F65),
-            border: Border(
-              top: BorderSide(
-                color: SplashColors.white.withValues(alpha: 0.25),
-              ),
+        _buildFooter(
+          children: [
+            _MomentInboxActionButton(
+              label: 'Buat story',
+              icon: Icons.image_outlined,
+              onPressed: () => setState(() {
+                _storyNotice = null;
+                _view = _InboxView.story;
+              }),
             ),
-          ),
-          child: SizedBox(
-            height: 48,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: const Color(0xFFE9DFFF),
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: Colors.white, width: 2),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0xFF513076),
-                    offset: Offset(0, 4),
-                    blurRadius: 0,
+            const SizedBox(height: 10),
+            _MomentInboxActionButton(
+              label: 'Arsipkan',
+              icon: Icons.archive_outlined,
+              outline: true,
+              onPressed: () async {
+                await widget.repository.archiveWish(item.id, wish.id);
+                if (!mounted) return;
+                setState(() {
+                  _selectedWishId = null;
+                  _view = _InboxView.list;
+                });
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    backgroundColor: SplashColors.tealDark,
+                    content: Text('Ucapan diarsipkan.'),
+                    behavior: SnackBarBehavior.floating,
                   ),
-                ],
-              ),
-              child: Material(
-                color: Colors.transparent,
-                borderRadius: BorderRadius.circular(999),
-                child: InkWell(
-                  onTap: () async {
-                    await widget.repository.archiveWish(item.id, wish.id);
-                    if (!mounted) return;
-                    setState(() => _selectedWishId = null);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        backgroundColor: SplashColors.tealDark,
-                        content: Text('Ucapan diarsipkan.'),
-                        behavior: SnackBarBehavior.floating,
-                      ),
-                    );
-                  },
-                  borderRadius: BorderRadius.circular(999),
-                  child: const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.archive_outlined,
-                        color: Color(0xFF482263),
-                        size: 20,
-                      ),
-                      SizedBox(width: 8),
-                      Text(
-                        'Arsipkan',
-                        style: TextStyle(
-                          fontFamily: SplashTypography.fontFredoka,
-                          fontFamilyFallback: SplashTypography.fontFallbackSans,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF482263),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+                );
+              },
             ),
-          ),
+          ],
         ),
       ],
     );
   }
 
-  Widget _buildHeader({required String title, String? badge}) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          InkWell(
-            onTap: _handleBack,
-            borderRadius: BorderRadius.circular(999),
-            child: Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: const Color(0xFF154F65),
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: SplashColors.white.withValues(alpha: 0.8),
-                  width: 2,
-                ),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0xFF103C50),
-                    offset: Offset(0, 3),
-                    blurRadius: 0,
+  Widget _buildStoryView(MomentCardItem item, MomentWish wish) {
+    return Stack(
+      children: [
+        // Hidden full-bleed 360x640 logical RepaintBoundary captured at 3.0x
+        // -> 1080x1920 PNG via StoryExportService, matching preview 1:1.
+        Positioned(
+          left: -9999,
+          top: -9999,
+          child: SizedBox(
+            width: StoryExportCanvas.logicalWidth,
+            height: StoryExportCanvas.logicalHeight,
+            child: OverflowBox(
+              alignment: Alignment.topLeft,
+              minWidth: StoryExportCanvas.logicalWidth,
+              maxWidth: StoryExportCanvas.logicalWidth,
+              minHeight: StoryExportCanvas.logicalHeight,
+              maxHeight: StoryExportCanvas.logicalHeight,
+              child: RepaintBoundary(
+                key: _storyExportKey,
+                child: SizedBox(
+                  width: StoryExportCanvas.logicalWidth,
+                  height: StoryExportCanvas.logicalHeight,
+                  child: MomentCardPreviewCanvas.fromCard(
+                    item: item,
+                    wish: wish,
+                    storyWatermarkStyle: true,
+                    borderRadius: 0,
+                    showBorderAndShadow: false,
                   ),
-                ],
-              ),
-              child: const Icon(
-                Icons.arrow_back_rounded,
-                color: SplashColors.white,
-                size: 22,
+                ),
               ),
             ),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Transform.rotate(
-                  angle: -0.017,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      title,
-                      style: const TextStyle(
-                        fontFamily: SplashTypography.fontFredoka,
-                        fontFamilyFallback: SplashTypography.fontFallbackSans,
-                        fontSize: 38,
-                        height: 1.0,
-                        letterSpacing: -0.5,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF8DF0BC),
-                        shadows: [
-                          Shadow(
-                            offset: Offset(0, 2),
-                            color: Color(0xFF4CC38A),
-                          ),
-                          Shadow(
-                            offset: Offset(0, 5),
-                            color: Color(0xFF21765F),
-                          ),
-                          Shadow(
-                            offset: Offset(0, 7),
-                            color: Color(0xFF154454),
-                          ),
-                        ],
+        ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildHeader(title: 'STORY MOMEN', topPadding: 26),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final maxW = constraints.maxWidth.clamp(0.0, 398.0);
+                    final byHeight = constraints.maxHeight * (9 / 16);
+                    final width = byHeight < maxW ? byHeight : maxW;
+                    return Center(
+                      child: SizedBox(
+                        width: width > 0 ? width : 200.0,
+                        child: MomentCardPreviewCanvas.fromCard(
+                          item: item,
+                          wish: wish,
+                          storyWatermarkStyle: true,
+                          borderRadius: 20,
+                          showBorderAndShadow: false,
+                        ),
                       ),
+                    );
+                  },
+                ),
+              ),
+            ),
+            _buildFooter(
+              children: [
+                if (_storyNotice != null) ...[
+                  Text(
+                    _storyNotice!,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontFamily: SplashTypography.fontInter,
+                      fontFamilyFallback: SplashTypography.fontFallbackSans,
+                      fontSize: 13.5,
+                      color: SplashColors.white,
                     ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                _MomentInboxActionButton(
+                  label: _exporting
+                      ? 'Menyiapkan gambar…'
+                      : 'Bagikan ke Instagram Story',
+                  icon: Icons.share_rounded,
+                  enabled: !_exporting,
+                  onPressed: () => _exportStory(item: item, saveOnly: false),
+                ),
+                const SizedBox(height: 10),
+                _MomentInboxActionButton(
+                  label: 'Simpan ke Galeri',
+                  icon: Icons.download_rounded,
+                  outline: true,
+                  enabled: !_exporting,
+                  onPressed: () => _exportStory(item: item, saveOnly: true),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFooter({required List<Widget> children}) {
+    return Container(
+      padding: EdgeInsets.fromLTRB(
+        16,
+        12,
+        16,
+        18 + MediaQuery.paddingOf(context).bottom,
+      ),
+      decoration: BoxDecoration(
+        color: const Color(0xFF154F65),
+        border: Border(
+          top: BorderSide(color: SplashColors.white.withValues(alpha: 0.25)),
+        ),
+      ),
+      child: Column(mainAxisSize: MainAxisSize.min, children: children),
+    );
+  }
+
+  Widget _buildHeader({
+    required String title,
+    String? badge,
+    double topPadding = 18,
+  }) {
+    if (badge != null && badge.trim().isNotEmpty) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(0, topPadding - 12, 0, 0),
+        child: InboxBackHeader(
+          title: title,
+          pill: badge.toUpperCase(),
+          onBack: _handleBack,
+        ),
+      );
+    }
+    return Padding(
+      padding: EdgeInsets.fromLTRB(18, topPadding - 6, 18, 10),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Semantics(
+              button: true,
+              label: 'Kembali',
+              child: GestureDetector(
+                onTap: _handleBack,
+                child: Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: SplashColors.white.withValues(alpha: 0.12),
+                    border: Border.all(
+                      color: SplashColors.white.withValues(alpha: 0.65),
+                      width: 1.8,
+                    ),
+                  ),
+                  child: const Icon(
+                    Icons.arrow_back_ios_new_rounded,
+                    color: SplashColors.white,
+                    size: 17,
                   ),
                 ),
-                if (badge != null) ...[
-                  const SizedBox(height: 8),
-                  Transform.rotate(
-                    angle: -0.052,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF8C24A0),
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                          color: SplashColors.white,
-                          width: 1.2,
-                        ),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0xFF52206E),
-                            offset: Offset(0, 2),
-                            blurRadius: 0,
-                          ),
-                        ],
-                      ),
-                      child: Text(
-                        badge.toUpperCase(),
-                        style: const TextStyle(
-                          fontFamily: SplashTypography.fontSpaceMono,
-                          fontFamilyFallback: SplashTypography.fontFallbackMono,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: SplashColors.white,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 50),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Inbox3DTitle(text: title, fontSize: 34),
             ),
           ),
         ],
@@ -526,6 +540,100 @@ class _MomentInboxScreenState extends State<MomentInboxScreen> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _MomentInboxActionButton extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final bool outline;
+  final bool enabled;
+  final VoidCallback onPressed;
+
+  const _MomentInboxActionButton({
+    required this.label,
+    required this.icon,
+    this.outline = false,
+    this.enabled = true,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 48,
+      width: double.infinity,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: !enabled || outline
+              ? null
+              : const LinearGradient(
+                  begin: Alignment(-0.94, -0.34),
+                  end: Alignment(0.94, 0.34),
+                  colors: [Color(0xFF733AD2), Color(0xFF345DBD)],
+                ),
+          color: !enabled
+              ? const Color(0xFFDED9E5)
+              : outline
+              ? const Color(0xFFE9DFFF)
+              : null,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: Colors.white, width: 2),
+          boxShadow: enabled
+              ? [
+                  BoxShadow(
+                    color: outline
+                        ? const Color(0xFF513076)
+                        : const Color(0xFF302873),
+                    offset: const Offset(0, 4),
+                    blurRadius: 0,
+                  ),
+                ]
+              : null,
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+          child: InkWell(
+            onTap: enabled ? onPressed : null,
+            borderRadius: BorderRadius.circular(999),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  icon,
+                  color: !enabled
+                      ? const Color(0xFF534B62)
+                      : outline
+                      ? const Color(0xFF482263)
+                      : Colors.white,
+                  size: 20,
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: SplashTypography.fontFredoka,
+                      fontFamilyFallback: SplashTypography.fontFallbackSans,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: !enabled
+                          ? const Color(0xFF534B62)
+                          : outline
+                          ? const Color(0xFF482263)
+                          : Colors.white,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -665,7 +773,7 @@ class _WishListCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        wish.text,
+                        wish.clampedText,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
