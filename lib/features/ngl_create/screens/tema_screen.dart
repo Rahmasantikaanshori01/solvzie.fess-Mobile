@@ -8,6 +8,7 @@ import 'package:mobile/features/ngl_create/screens/pratinjau_screen.dart';
 import 'package:mobile/features/ngl_create/state/ngl_create_controller.dart';
 import 'package:mobile/features/ngl_create/widgets/back_header.dart';
 import 'package:mobile/features/ngl_create/widgets/color_choices.dart';
+import 'package:mobile/features/ngl_create/widgets/exclusive_templates_card.dart';
 import 'package:mobile/features/ngl_create/widgets/konfirmasi_bottom_sheet.dart';
 import 'package:mobile/features/ngl_create/widgets/phone_preview.dart';
 import 'package:mobile/features/ngl_create/widgets/position_segmented.dart';
@@ -295,6 +296,7 @@ class _TemaScreenState extends State<TemaScreen> {
                                     backgroundType: ctrl.draftBackgroundType,
                                     photo: ctrl.draftPhoto,
                                     gradientKey: ctrl.gradientKey,
+                                    patternTemplate: ctrl.patternTemplate,
                                     bubblePosition: ctrl.bubblePosition,
                                     child: _buildAreaPesanBox(ctrl),
                                   );
@@ -330,6 +332,13 @@ class _TemaScreenState extends State<TemaScreen> {
 
                               // ── Color Choices ──
                               ColorChoices(controller: widget.controller),
+
+                              const SizedBox(height: 12),
+
+                              // ── Template Eksklusif Card ──
+                              ExclusiveTemplatesCard(
+                                controller: widget.controller,
+                              ),
 
                               const SizedBox(height: 12),
 

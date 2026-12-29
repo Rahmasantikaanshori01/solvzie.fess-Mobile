@@ -133,6 +133,7 @@ class PratinjauScreen extends StatelessWidget {
                                 backgroundType: controller.draftBackgroundType,
                                 photo: controller.draftPhoto,
                                 gradientKey: controller.gradientKey,
+                                patternTemplate: controller.patternTemplate,
                                 bubblePosition: controller.bubblePosition,
                                 child: StoryMessageBubble(
                                   username: controller.username,

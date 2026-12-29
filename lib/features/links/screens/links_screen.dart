@@ -12,12 +12,14 @@ import 'package:mobile/features/ngl_create/screens/buat_ngl_screen.dart';
 import 'package:mobile/features/ngl_create/screens/tema_screen.dart';
 import 'package:mobile/features/ngl_create/services/image_picker_service.dart';
 import 'package:mobile/features/ngl_create/state/ngl_create_controller.dart';
+import 'package:mobile/features/premium/repository/membership_repository.dart';
 
 /// Real Links management page ("LINK") connected to the shared [NglRepository] and [MessageRepository].
 class LinksScreen extends StatefulWidget {
   final NglRepository repository;
   final MessageRepository? messageRepository;
   final MomentRepository? momentRepository;
+  final MembershipRepository? membershipRepository;
   final ImagePickerService? imagePickerService;
   final String username;
   final VoidCallback onCreateNgl;
@@ -28,6 +30,7 @@ class LinksScreen extends StatefulWidget {
     required this.repository,
     this.messageRepository,
     this.momentRepository,
+    this.membershipRepository,
     this.imagePickerService,
     this.username = 'solvera',
     required this.onCreateNgl,
@@ -81,6 +84,7 @@ class _LinksScreenState extends State<LinksScreen>
       repository: widget.repository,
       imagePickerService:
           widget.imagePickerService ?? DefaultImagePickerService(),
+      membershipRepository: widget.membershipRepository,
       username: widget.username,
       mode: NglFormMode.editDesign,
       editingNgl: ngl,

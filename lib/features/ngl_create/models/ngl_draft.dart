@@ -1,6 +1,8 @@
 import 'dart:typed_data';
 
-enum BackgroundType { photo, gradient }
+import 'package:mobile/features/ngl_create/models/pattern_templates.dart';
+
+enum BackgroundType { photo, gradient, pattern }
 
 enum GradientPreset {
   candySunset, // #FF6EC7 -> #FF9A3D
@@ -26,6 +28,7 @@ class NglItem {
   final String? photoUrl;
   final Uint8List? photoBytes;
   final GradientPreset gradientKey;
+  final PatternTemplate? patternTemplate;
   final BubblePosition bubblePosition;
   final bool active;
   final bool deleted;
@@ -43,6 +46,7 @@ class NglItem {
     this.photoUrl,
     this.photoBytes,
     this.gradientKey = GradientPreset.candySunset,
+    this.patternTemplate,
     this.bubblePosition = BubblePosition.tengah,
     this.active = true,
     this.deleted = false,
@@ -69,6 +73,8 @@ class NglItem {
     String? photoUrl,
     Uint8List? photoBytes,
     GradientPreset? gradientKey,
+    PatternTemplate? patternTemplate,
+    bool clearPatternTemplate = false,
     BubblePosition? bubblePosition,
     bool? active,
     bool? deleted,
@@ -86,6 +92,8 @@ class NglItem {
       photoUrl: photoUrl ?? this.photoUrl,
       photoBytes: photoBytes ?? this.photoBytes,
       gradientKey: gradientKey ?? this.gradientKey,
+      patternTemplate:
+          clearPatternTemplate ? null : (patternTemplate ?? this.patternTemplate),
       bubblePosition: bubblePosition ?? this.bubblePosition,
       active: active ?? this.active,
       deleted: deleted ?? this.deleted,

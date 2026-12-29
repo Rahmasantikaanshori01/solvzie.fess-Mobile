@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:mobile/features/ngl_create/models/ngl_draft.dart';
+import 'package:mobile/features/ngl_create/models/pattern_templates.dart';
 import 'package:mobile/features/ngl_create/repository/ngl_repository.dart';
 import 'package:mobile/features/ngl_create/services/image_picker_service.dart';
+import 'package:mobile/features/premium/repository/membership_repository.dart';
 
 enum LinkStatus {
   empty,
@@ -21,6 +23,7 @@ enum NglFormMode {
 class NglCreateController extends ChangeNotifier {
   final NglRepository repository;
   final ImagePickerService imagePickerService;
+  final MembershipRepository? membershipRepository;
   final String username;
   final NglFormMode mode;
   final NglItem? editingNgl;
@@ -28,6 +31,7 @@ class NglCreateController extends ChangeNotifier {
   NglCreateController({
     required this.repository,
     required this.imagePickerService,
+    this.membershipRepository,
     required this.username,
     this.mode = NglFormMode.create,
     this.editingNgl,
@@ -36,6 +40,9 @@ class NglCreateController extends ChangeNotifier {
       _loadFromEditingNgl(editingNgl!);
     }
   }
+
+  MembershipRepository get resolvedMembershipRepository =>
+      membershipRepository ?? MockMembershipRepository.instance;
 
   String _name = '';
   String _slug = '';
@@ -50,8 +57,9 @@ class NglCreateController extends ChangeNotifier {
   BackgroundType _draftBackgroundType = BackgroundType.gradient;
   int? _draftPhotoIndex;
 
-  // Color preset & bubble position
+  // Color preset, pattern template & bubble position
   GradientPreset _gradientKey = GradientPreset.candySunset;
+  PatternTemplate? _patternTemplate;
   BubblePosition _bubblePosition = BubblePosition.tengah;
   bool _isSaved = false;
 
@@ -63,6 +71,7 @@ class NglCreateController extends ChangeNotifier {
   BackgroundType get draftBackgroundType => _draftBackgroundType;
   int? get draftPhotoIndex => _draftPhotoIndex;
   GradientPreset get gradientKey => _gradientKey;
+  PatternTemplate? get patternTemplate => _patternTemplate;
   BubblePosition get bubblePosition => _bubblePosition;
   bool get isSaved => _isSaved;
 
@@ -85,9 +94,16 @@ class NglCreateController extends ChangeNotifier {
       );
       _draftBackgroundType = BackgroundType.photo;
       _draftPhotoIndex = 0;
+      _patternTemplate = null;
+    } else if (ngl.backgroundType == BackgroundType.pattern &&
+        ngl.patternTemplate != null) {
+      _draftBackgroundType = BackgroundType.pattern;
+      _patternTemplate = ngl.patternTemplate;
+      _draftPhotoIndex = null;
     } else {
       _draftBackgroundType = BackgroundType.gradient;
       _draftPhotoIndex = null;
+      _patternTemplate = null;
     }
   }
 
@@ -99,6 +115,8 @@ class NglCreateController extends ChangeNotifier {
       _name.trim().isNotEmpty &&
       _linkStatus == LinkStatus.available &&
       (_draftBackgroundType == BackgroundType.gradient ||
+          (_draftBackgroundType == BackgroundType.pattern &&
+              _patternTemplate != null) ||
           (_draftPhotoIndex != null && _draftPhotoIndex! < _photos.length));
 
   bool get isCanSaveLink =>
@@ -114,6 +132,7 @@ class NglCreateController extends ChangeNotifier {
     if (original == null) return false;
     if (_draftBackgroundType != original.backgroundType) return true;
     if (_gradientKey != original.gradientKey) return true;
+    if (_patternTemplate != original.patternTemplate) return true;
     if (_bubblePosition != original.bubblePosition) return true;
     if (_draftBackgroundType == BackgroundType.photo) {
       final currentBytes = draftPhoto?.bytes;
@@ -194,6 +213,14 @@ class NglCreateController extends ChangeNotifier {
   void selectGradient() {
     _draftBackgroundType = BackgroundType.gradient;
     _draftPhotoIndex = null;
+    _patternTemplate = null;
+    notifyListeners();
+  }
+
+  void selectPattern(PatternTemplate template) {
+    _draftBackgroundType = BackgroundType.pattern;
+    _patternTemplate = template;
+    _draftPhotoIndex = null;
     notifyListeners();
   }
 
@@ -201,6 +228,7 @@ class NglCreateController extends ChangeNotifier {
     if (index >= 0 && index < _photos.length) {
       _draftBackgroundType = BackgroundType.photo;
       _draftPhotoIndex = index;
+      _patternTemplate = null;
       notifyListeners();
     }
   }
@@ -215,6 +243,7 @@ class NglCreateController extends ChangeNotifier {
     _photos.add(image);
     _draftBackgroundType = BackgroundType.photo;
     _draftPhotoIndex = _photos.length - 1;
+    _patternTemplate = null;
     notifyListeners();
     return true;
   }
@@ -246,6 +275,7 @@ class NglCreateController extends ChangeNotifier {
     // Reset pilihan ke Gradasi acak
     _draftBackgroundType = BackgroundType.gradient;
     _draftPhotoIndex = null;
+    _patternTemplate = null;
 
     notifyListeners();
     return true;
@@ -253,8 +283,8 @@ class NglCreateController extends ChangeNotifier {
 
   bool setGradientPreset(GradientPreset preset) {
     // Pilihan warna HANYA berfungsi jika template terpilih adalah Gradasi acak/warna bawaan.
-    // Jika template terpilih adalah FOTO: tidak mengubah apa pun.
-    if (_draftBackgroundType == BackgroundType.photo) {
+    // Jika template terpilih adalah FOTO atau POLA EKSKLUSIF: tidak mengubah apa pun.
+    if (_draftBackgroundType != BackgroundType.gradient) {
       return false;
     }
     _gradientKey = preset;
@@ -286,6 +316,8 @@ class NglCreateController extends ChangeNotifier {
       photoPath: photo?.path,
       photoBytes: photo?.bytes,
       gradientKey: _gradientKey,
+      patternTemplate:
+          _draftBackgroundType == BackgroundType.pattern ? _patternTemplate : null,
       bubblePosition: _bubblePosition,
       active: true,
       deleted: false,
@@ -307,6 +339,8 @@ class NglCreateController extends ChangeNotifier {
       photoPath: _draftBackgroundType == BackgroundType.photo ? photo?.path : null,
       photoBytes: _draftBackgroundType == BackgroundType.photo ? photo?.bytes : null,
       gradientKey: _gradientKey,
+      patternTemplate:
+          _draftBackgroundType == BackgroundType.pattern ? _patternTemplate : null,
       bubblePosition: _bubblePosition,
       active: original.active,
       deleted: original.deleted,

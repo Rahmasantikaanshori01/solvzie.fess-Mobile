@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:mobile/core/network/api_client.dart';
 import 'package:mobile/features/inbox/repository/api_message_repository.dart';
 import 'package:mobile/features/ngl_create/models/ngl_draft.dart';
+import 'package:mobile/features/ngl_create/models/pattern_templates.dart';
 import 'package:mobile/features/ngl_create/repository/ngl_repository.dart';
 
 class ApiNglRepository extends NglRepository {
@@ -134,9 +135,10 @@ class ApiNglRepository extends NglRepository {
       'title': item.name,
       'slug': item.slug,
       'type': item.type.toLowerCase(),
-      'background_type':
-          item.backgroundType == BackgroundType.photo ? 'photo' : 'gradient',
+      'background_type': _backgroundTypeToApi(item.backgroundType),
       'gradient_key': _gradientToApi(item.gradientKey),
+      if (item.patternTemplate != null)
+        'pattern_template': patternTemplateToApi(item.patternTemplate!),
       'bubble_position': _positionToApi(item.bubblePosition),
     };
 
@@ -209,14 +211,16 @@ class ApiNglRepository extends NglRepository {
     final designChanged = existing == null ||
         existing.backgroundType != item.backgroundType ||
         existing.gradientKey != item.gradientKey ||
+        existing.patternTemplate != item.patternTemplate ||
         existing.bubblePosition != item.bubblePosition ||
         !identical(existing.photoBytes, item.photoBytes);
 
     if (designChanged) {
       final fields = <String, String>{
-        'background_type':
-            item.backgroundType == BackgroundType.photo ? 'photo' : 'gradient',
+        'background_type': _backgroundTypeToApi(item.backgroundType),
         'gradient_key': _gradientToApi(item.gradientKey),
+        if (item.patternTemplate != null)
+          'pattern_template': patternTemplateToApi(item.patternTemplate!),
         'bubble_position': _positionToApi(item.bubblePosition),
       };
 
@@ -341,9 +345,17 @@ class ApiNglRepository extends NglRepository {
   }
 
   NglItem _fromJson(Map<String, dynamic> json) {
-    final bgType = json['background_type']?.toString() == 'photo'
-        ? BackgroundType.photo
-        : BackgroundType.gradient;
+    final rawBg = json['background_type']?.toString().trim().toLowerCase();
+    final parsedPattern =
+        patternTemplateFromApi(json['pattern_template']?.toString());
+    final BackgroundType bgType;
+    if (rawBg == 'photo') {
+      bgType = BackgroundType.photo;
+    } else if (rawBg == 'pattern' && parsedPattern != null) {
+      bgType = BackgroundType.pattern;
+    } else {
+      bgType = BackgroundType.gradient;
+    }
     final photoUrl = json['design_image_url']?.toString();
     final cachedBytes =
         (photoUrl != null && photoUrl.isNotEmpty) ? _photoByteCache[photoUrl] : null;
@@ -358,6 +370,7 @@ class ApiNglRepository extends NglRepository {
       photoUrl: photoUrl != null && photoUrl.isNotEmpty ? photoUrl : null,
       photoBytes: cachedBytes,
       gradientKey: _gradientFromApi(json['gradient_key']?.toString()),
+      patternTemplate: bgType == BackgroundType.pattern ? parsedPattern : null,
       bubblePosition: _positionFromApi(json['bubble_position']?.toString()),
       active: json['active'] != false,
       deleted: json['deleted'] == true,
@@ -391,6 +404,17 @@ class ApiNglRepository extends NglRepository {
     if (diff.inHours < 24) return '${diff.inHours} jam';
     if (diff.inDays == 1) return 'Kemarin';
     return '${diff.inDays} hari';
+  }
+
+  static String _backgroundTypeToApi(BackgroundType type) {
+    switch (type) {
+      case BackgroundType.photo:
+        return 'photo';
+      case BackgroundType.gradient:
+        return 'gradient';
+      case BackgroundType.pattern:
+        return 'pattern';
+    }
   }
 
   static GradientPreset _gradientFromApi(String? value) {

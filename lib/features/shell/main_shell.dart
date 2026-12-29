@@ -233,6 +233,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       repository: _repository,
       imagePickerService:
           widget.imagePickerService ?? DefaultImagePickerService(),
+      membershipRepository: widget.membershipRepository,
       username: _activeUsername,
     );
 
@@ -323,6 +324,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                       repository: _repository,
                       messageRepository: _messageRepository,
                       momentRepository: _momentRepository,
+                      membershipRepository: widget.membershipRepository,
                       imagePickerService: widget.imagePickerService,
                       username: username,
                       onCreateNgl: _openCreateNgl,

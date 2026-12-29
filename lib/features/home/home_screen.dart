@@ -83,6 +83,7 @@ class _HomeScreenState extends State<HomeScreen>
     final controller = NglCreateController(
       repository: _repo,
       imagePickerService: DefaultImagePickerService(),
+      membershipRepository: _membershipRepo,
       username: widget.username,
     );
 

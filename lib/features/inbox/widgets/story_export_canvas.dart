@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/constants/colors.dart';
 import 'package:mobile/features/inbox/widgets/story_watermark.dart';
 import 'package:mobile/features/ngl_create/models/ngl_draft.dart';
+import 'package:mobile/features/ngl_create/models/pattern_templates.dart';
 import 'package:mobile/features/ngl_create/services/image_picker_service.dart';
+import 'package:mobile/features/ngl_create/widgets/pattern_background.dart';
 import 'package:mobile/features/ngl_create/widgets/phone_preview.dart';
 
 /// Full-bleed 9:16 canvas (360 x 640 logical px) dedicated to PNG export.
@@ -27,6 +29,7 @@ class StoryExportCanvas extends StatelessWidget {
   final BackgroundType backgroundType;
   final PickedTemplateImage? photo;
   final GradientPreset gradientKey;
+  final PatternTemplate? patternTemplate;
   final BubblePosition bubblePosition;
   final Widget child;
   final bool showLogo;
@@ -36,6 +39,7 @@ class StoryExportCanvas extends StatelessWidget {
     required this.backgroundType,
     this.photo,
     required this.gradientKey,
+    this.patternTemplate,
     required this.bubblePosition,
     required this.child,
     this.showLogo = true,
@@ -71,7 +75,7 @@ class StoryExportCanvas extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // 1. Full-bleed background layer (Photo or Gradient)
+          // 1. Full-bleed background layer (Photo, Pattern, or Gradient)
           if (backgroundType == BackgroundType.photo && photo != null) ...[
             Image.memory(
               photo!.bytes,
@@ -83,6 +87,16 @@ class StoryExportCanvas extends StatelessWidget {
             Container(
               color: Colors.black.withValues(alpha: 0.18),
             ),
+          ] else if (backgroundType == BackgroundType.pattern &&
+              patternTemplate != null) ...[
+            PatternBackground(
+              template: patternTemplate!,
+              size: const Size(logicalWidth, logicalHeight),
+            ),
+            if (!patternTemplateMeta(patternTemplate!).isDarkBackground)
+              Container(
+                color: Colors.black.withValues(alpha: 0.16),
+              ),
           ] else ...[
             Container(
               decoration: BoxDecoration(

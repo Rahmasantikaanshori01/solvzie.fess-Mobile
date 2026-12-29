@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mobile/core/constants/colors.dart';
 import 'package:mobile/features/ngl_create/models/ngl_draft.dart';
+import 'package:mobile/features/ngl_create/widgets/pattern_background.dart';
 
 /// Reusable 9:16 (or custom size) thumbnail displaying ONLY the NGL's photo or gradient.
 /// Never renders icons, bubbles, or text overlays on top.
@@ -42,6 +43,8 @@ class NglThumbnail extends StatelessWidget {
     final bool hasPhotoUrl = ngl.backgroundType == BackgroundType.photo &&
         ngl.photoUrl != null &&
         ngl.photoUrl!.isNotEmpty;
+    final bool hasPattern = ngl.backgroundType == BackgroundType.pattern &&
+        ngl.patternTemplate != null;
     final gradColors = gradientColorsFor(ngl.gradientKey);
 
     Widget content;
@@ -76,6 +79,11 @@ class NglThumbnail extends StatelessWidget {
             ),
           ),
         ),
+      );
+    } else if (hasPattern) {
+      content = PatternBackground(
+        template: ngl.patternTemplate!,
+        size: Size(width, height),
       );
     } else {
       content = Container(

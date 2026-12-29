@@ -12,6 +12,7 @@ import 'package:mobile/features/inbox/widgets/story_export_canvas.dart';
 import 'package:mobile/features/inbox/widgets/story_message_bubble.dart';
 import 'package:mobile/features/inbox/widgets/story_watermark.dart';
 import 'package:mobile/features/ngl_create/models/ngl_draft.dart';
+import 'package:mobile/features/ngl_create/models/pattern_templates.dart';
 import 'package:mobile/features/ngl_create/repository/ngl_repository.dart';
 import 'package:mobile/features/ngl_create/services/image_picker_service.dart';
 import 'package:mobile/features/ngl_create/widgets/phone_preview.dart';
@@ -86,10 +87,12 @@ class _StoryScreenState extends State<StoryScreen> {
     );
   }
 
-  // Tunggu sampai frame selesai dirender sebelum mengambil gambar Story.
+  // Tunggu sampai frame selesai dirender sebelum mengambil gambar Story
+  // agar latar motif (CustomPainter) dan aset watermark sudah ter-paint.
   Future<Uint8List> _prepareAndCaptureExport(
     PickedTemplateImage? photo,
   ) async {
+    WidgetsBinding.instance.scheduleFrame();
     await WidgetsBinding.instance.endOfFrame;
 
     if (!mounted) {
@@ -334,11 +337,19 @@ class _StoryScreenState extends State<StoryScreen> {
 
     final NglItem? ngl = _resolveNgl(message.nglId);
 
-    final BackgroundType backgroundType = ngl != null &&
-            ngl.backgroundType == BackgroundType.photo &&
-            ngl.photoBytes != null
-        ? BackgroundType.photo
-        : BackgroundType.gradient;
+    final BackgroundType backgroundType;
+    if (ngl != null &&
+        ngl.backgroundType == BackgroundType.photo &&
+        ngl.photoBytes != null) {
+      backgroundType = BackgroundType.photo;
+    } else if (ngl != null &&
+        ngl.backgroundType == BackgroundType.pattern &&
+        ngl.patternTemplate != null) {
+      // Tetap tampilkan template motif yang sudah tersimpan walau langganan berakhir.
+      backgroundType = BackgroundType.pattern;
+    } else {
+      backgroundType = BackgroundType.gradient;
+    }
 
     final PickedTemplateImage? photo =
         backgroundType == BackgroundType.photo && ngl?.photoBytes != null
@@ -352,6 +363,9 @@ class _StoryScreenState extends State<StoryScreen> {
 
     final GradientPreset gradientKey =
         ngl?.gradientKey ?? GradientPreset.candySunset;
+
+    final PatternTemplate? patternTemplate =
+        backgroundType == BackgroundType.pattern ? ngl?.patternTemplate : null;
 
     final BubblePosition bubblePosition =
         ngl?.bubblePosition ?? BubblePosition.tengah;
@@ -376,6 +390,7 @@ class _StoryScreenState extends State<StoryScreen> {
                     backgroundType: backgroundType,
                     photo: photo,
                     gradientKey: gradientKey,
+                    patternTemplate: patternTemplate,
                     bubblePosition: bubblePosition,
                     child: StoryMessageBubble(
                       username: widget.username,
@@ -408,6 +423,7 @@ class _StoryScreenState extends State<StoryScreen> {
                               backgroundType: backgroundType,
                               photo: photo,
                               gradientKey: gradientKey,
+                              patternTemplate: patternTemplate,
                               bubblePosition: bubblePosition,
                               child: StoryMessageBubble(
                                 username: widget.username,

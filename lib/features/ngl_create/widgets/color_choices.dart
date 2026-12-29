@@ -49,8 +49,8 @@ class ColorChoices extends StatelessWidget {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
-        final isPhoto =
-            controller.draftBackgroundType == BackgroundType.photo;
+        final isNotGradient =
+            controller.draftBackgroundType != BackgroundType.gradient;
         final selectedPreset = controller.gradientKey;
 
         return SizedBox(
@@ -64,7 +64,7 @@ class ColorChoices extends StatelessWidget {
                   name: item['name'] as String,
                   colors: item['colors'] as List<Color>,
                   isSelected: selectedPreset == item['preset'],
-                  isDimmed: isPhoto,
+                  isDimmed: isNotGradient,
                   onTap: () => _onSelectPreset(context, item['preset'] as GradientPreset),
                 ),
                 const SizedBox(width: 8),

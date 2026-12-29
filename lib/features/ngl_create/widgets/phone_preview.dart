@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mobile/features/inbox/widgets/story_export_canvas.dart';
 import 'package:mobile/features/ngl_create/models/ngl_draft.dart';
+import 'package:mobile/features/ngl_create/models/pattern_templates.dart';
 import 'package:mobile/features/ngl_create/services/image_picker_service.dart';
 
 /// 9:16 phone mockup preview frame used in Tema, Pratinjau, and Story screens.
@@ -12,6 +13,7 @@ class PhonePreview extends StatelessWidget {
   final BackgroundType backgroundType;
   final PickedTemplateImage? photo;
   final GradientPreset gradientKey;
+  final PatternTemplate? patternTemplate;
   final BubblePosition bubblePosition;
   final Widget child;
   final bool showLogo;
@@ -21,6 +23,7 @@ class PhonePreview extends StatelessWidget {
     required this.backgroundType,
     this.photo,
     required this.gradientKey,
+    this.patternTemplate,
     required this.bubblePosition,
     required this.child,
     this.showLogo = true,
@@ -51,6 +54,7 @@ class PhonePreview extends StatelessWidget {
               backgroundType: backgroundType,
               photo: photo,
               gradientKey: gradientKey,
+              patternTemplate: patternTemplate,
               bubblePosition: bubblePosition,
               showLogo: showLogo,
               child: child,
