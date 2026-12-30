@@ -2,11 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/core/services/sound_service.dart';
 import 'package:mobile/features/games/play_screen.dart';
 import 'package:mobile/features/games/services/word_guess_services.dart';
 import 'package:mobile/features/games/truth_or_dare_screen.dart';
 import 'package:mobile/features/games/word_guess_screen.dart';
 import 'package:mobile/features/premium/repository/membership_repository.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeSensorSource implements WordGuessSensorSource {
   final StreamController<List<double>> _controller =
@@ -77,6 +79,11 @@ class _SpyAudioController implements WordGuessAudioController {
 
 void main() {
   group('Main Yuk & Games screens', () {
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      await SoundService.instance.setMuted(false);
+    });
+
     testWidgets('PlayScreen renders both games and respects sizes', (
       tester,
     ) async {
@@ -409,6 +416,7 @@ void main() {
           await tester.pump();
           fakeNow = fakeNow.add(const Duration(milliseconds: 50));
           sensor.emitTilt(isCorrect ? 7.2 : -7.2);
+          await tester.pump();
           await tester.pump();
           expect(find.text(isCorrect ? 'BENAR!' : 'LEWATI'), findsOneWidget);
 

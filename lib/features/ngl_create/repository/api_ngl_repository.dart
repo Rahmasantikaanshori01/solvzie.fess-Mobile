@@ -17,8 +17,8 @@ class ApiNglRepository extends NglRepository {
   ApiNglRepository({
     required ApiClient client,
     required ApiMessageRepository messageRepository,
-  })  : _client = client,
-        _messageRepo = messageRepository {
+  }) : _client = client,
+       _messageRepo = messageRepository {
     _messageRepo.addListener(_onMessagesChanged);
   }
 
@@ -38,17 +38,17 @@ class ApiNglRepository extends NglRepository {
 
   @override
   List<NglMessageRecord> get messages => List.unmodifiable(
-        _messageRepo.messages.map(
-          (m) => NglMessageRecord(
-            id: m.id,
-            nglId: m.nglId,
-            body: m.text,
-            read: m.isRead,
-            archived: m.isArchived,
-            createdAt: m.createdAt,
-          ),
-        ),
-      );
+    _messageRepo.messages.map(
+      (m) => NglMessageRecord(
+        id: m.id,
+        nglId: m.nglId,
+        body: m.text,
+        read: m.isRead,
+        archived: m.isArchived,
+        createdAt: m.createdAt,
+      ),
+    ),
+  );
 
   @override
   List<NglActivityRecord> get activities => List.unmodifiable(_activities);
@@ -101,9 +101,7 @@ class ApiNglRepository extends NglRepository {
         _activities
           ..clear()
           ..addAll(
-            rawActs
-                .whereType<Map<String, dynamic>>()
-                .map(_activityFromJson),
+            rawActs.whereType<Map<String, dynamic>>().map(_activityFromJson),
           );
         notifyListeners();
       }
@@ -120,8 +118,9 @@ class ApiNglRepository extends NglRepository {
     final exclude = excludeNglId != null
         ? '&exclude_id=${Uri.encodeQueryComponent(excludeNglId)}'
         : '';
-    final res =
-        await _client.get('/api/v1/ngls/check-slug?slug=$normalized$exclude');
+    final res = await _client.get(
+      '/api/v1/ngls/check-slug?slug=$normalized$exclude',
+    );
     final data = res.data;
     if (data is Map<String, dynamic> && data['available'] is bool) {
       return data['available'] as bool;
@@ -137,7 +136,8 @@ class ApiNglRepository extends NglRepository {
       'type': item.type.toLowerCase(),
       'background_type': _backgroundTypeToApi(item.backgroundType),
       'gradient_key': _gradientToApi(item.gradientKey),
-      if (item.patternTemplate != null)
+      if (item.backgroundType == BackgroundType.pattern &&
+          item.patternTemplate != null)
         'pattern_template': patternTemplateToApi(item.patternTemplate!),
       'bubble_position': _positionToApi(item.bubblePosition),
     };
@@ -201,14 +201,14 @@ class ApiNglRepository extends NglRepository {
       );
       final data = res.data;
       if (data is Map<String, dynamic> && existingIdx != -1) {
-        _items[existingIdx] = _fromJson(data).copyWith(
-          photoBytes: _items[existingIdx].photoBytes,
-        );
+        _items[existingIdx] = _fromJson(data)
+            .copyWith(photoBytes: _items[existingIdx].photoBytes);
       }
     }
 
     // 2. If design changed, update NGL design
-    final designChanged = existing == null ||
+    final designChanged =
+        existing == null ||
         existing.backgroundType != item.backgroundType ||
         existing.gradientKey != item.gradientKey ||
         existing.patternTemplate != item.patternTemplate ||
@@ -219,7 +219,8 @@ class ApiNglRepository extends NglRepository {
       final fields = <String, String>{
         'background_type': _backgroundTypeToApi(item.backgroundType),
         'gradient_key': _gradientToApi(item.gradientKey),
-        if (item.patternTemplate != null)
+        if (item.backgroundType == BackgroundType.pattern &&
+            item.patternTemplate != null)
           'pattern_template': patternTemplateToApi(item.patternTemplate!),
         'bubble_position': _positionToApi(item.bubblePosition),
       };
@@ -346,8 +347,9 @@ class ApiNglRepository extends NglRepository {
 
   NglItem _fromJson(Map<String, dynamic> json) {
     final rawBg = json['background_type']?.toString().trim().toLowerCase();
-    final parsedPattern =
-        patternTemplateFromApi(json['pattern_template']?.toString());
+    final parsedPattern = patternTemplateFromApi(
+      json['pattern_template']?.toString(),
+    );
     final BackgroundType bgType;
     if (rawBg == 'photo') {
       bgType = BackgroundType.photo;
@@ -356,18 +358,24 @@ class ApiNglRepository extends NglRepository {
     } else {
       bgType = BackgroundType.gradient;
     }
-    final photoUrl = json['design_image_url']?.toString();
-    final cachedBytes =
-        (photoUrl != null && photoUrl.isNotEmpty) ? _photoByteCache[photoUrl] : null;
+    final rawPhotoUrl = json['design_image_url']?.toString();
+    final photoUrl =
+        bgType == BackgroundType.photo &&
+            rawPhotoUrl != null &&
+            rawPhotoUrl.isNotEmpty
+        ? rawPhotoUrl
+        : null;
+    final cachedBytes = photoUrl != null ? _photoByteCache[photoUrl] : null;
 
     return NglItem(
       id: (json['id'] ?? '').toString(),
       name: (json['name'] ?? json['title'] ?? '').toString(),
       slug: (json['slug'] ?? '').toString(),
-      link: (json['link'] ?? 'https://solvzie.fess/@${json['slug'] ?? ''}').toString(),
+      link: (json['link'] ?? 'https://solvzie.fess/@${json['slug'] ?? ''}')
+          .toString(),
       type: (json['type_label'] ?? 'Menfess').toString(),
       backgroundType: bgType,
-      photoUrl: photoUrl != null && photoUrl.isNotEmpty ? photoUrl : null,
+      photoUrl: photoUrl,
       photoBytes: cachedBytes,
       gradientKey: _gradientFromApi(json['gradient_key']?.toString()),
       patternTemplate: bgType == BackgroundType.pattern ? parsedPattern : null,

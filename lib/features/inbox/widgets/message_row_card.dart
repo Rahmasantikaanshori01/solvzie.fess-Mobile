@@ -5,21 +5,20 @@ import 'package:mobile/core/constants/colors.dart';
 import 'package:mobile/core/constants/typography.dart';
 import 'package:mobile/features/inbox/models/message_item.dart';
 import 'package:mobile/features/inbox/utils/relative_time.dart';
+import 'package:mobile/features/inbox/widgets/song_request_widgets.dart';
 
 /// Individual message row card displayed inside [InboxScreen] tabs.
 class MessageRowCard extends StatelessWidget {
   final MessageItem message;
   final VoidCallback onTap;
 
-  const MessageRowCard({
-    super.key,
-    required this.message,
-    required this.onTap,
-  });
+  const MessageRowCard({super.key, required this.message, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final bool isUnread = !message.isRead;
+    final SongRequestData? song = message.songRequest;
+    final bool hasSong = song != null;
     final String relativeTime = formatRelativeTime(message.createdAt);
 
     return GestureDetector(
@@ -50,10 +49,8 @@ class MessageRowCard extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                // 1. 54px envelope circle
-                _EnvelopeBadge(
-                  isUnread: isUnread,
-                ),
+                // 1. 54px envelope circle (+ music badge if song request)
+                _EnvelopeBadge(isUnread: isUnread, hasSong: hasSong),
                 const SizedBox(width: 12),
 
                 // 2. Content block
@@ -80,40 +77,23 @@ class MessageRowCard extends StatelessWidget {
                           nglName: message.nglName,
                           relativeTime: relativeTime,
                         ),
+                        if (hasSong) ...[
+                          const SizedBox(height: 6),
+                          _PreviewBox(text: message.text),
+                          const SizedBox(height: 6),
+                          SongRequestChip(song: song),
+                        ],
                       ] else ...[
                         _MetaLine(
                           nglName: message.nglName,
                           relativeTime: relativeTime,
                         ),
                         const SizedBox(height: 6),
-                        CustomPaint(
-                          painter: const _DashedRoundedRectPainter(
-                            color: SplashColors.inboxDashedPurple,
-                            strokeWidth: 2.0,
-                            radius: 10.0,
-                          ),
-                          child: Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 4,
-                            ),
-                            child: Text(
-                              message.text,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontFamily: SplashTypography.fontSpaceMono,
-                                fontFamilyFallback:
-                                    SplashTypography.fontFallbackMono,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w400,
-                                color: SplashColors.ink,
-                                height: 1.25,
-                              ),
-                            ),
-                          ),
-                        ),
+                        _PreviewBox(text: message.text),
+                        if (hasSong) ...[
+                          const SizedBox(height: 6),
+                          SongRequestChip(song: song),
+                        ],
                       ],
                     ],
                   ),
@@ -151,37 +131,81 @@ class MessageRowCard extends StatelessWidget {
   }
 }
 
-class _EnvelopeBadge extends StatelessWidget {
-  final bool isUnread;
+class _PreviewBox extends StatelessWidget {
+  final String text;
 
-  const _EnvelopeBadge({
-    required this.isUnread,
-  });
+  const _PreviewBox({required this.text});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return CustomPaint(
+      painter: const _DashedRoundedRectPainter(
+        color: SplashColors.inboxDashedPurple,
+        strokeWidth: 2.0,
+        radius: 10.0,
+      ),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+        child: Text(
+          text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontFamily: SplashTypography.fontSpaceMono,
+            fontFamilyFallback: SplashTypography.fontFallbackMono,
+            fontSize: 13,
+            fontWeight: FontWeight.w400,
+            color: SplashColors.ink,
+            height: 1.25,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EnvelopeBadge extends StatelessWidget {
+  final bool isUnread;
+  final bool hasSong;
+
+  const _EnvelopeBadge({required this.isUnread, this.hasSong = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
       width: 54,
       height: 54,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: isUnread
-            ? const LinearGradient(
-                colors: [
-                  SplashColors.inboxPurpleDeep,
-                  SplashColors.inboxBlueDeep,
-                ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              )
-            : null,
-        color: isUnread ? null : SplashColors.inboxEnvelopeLavender,
-      ),
-      child: Center(
-        child: CustomPaint(
-          size: const Size(32, 23),
-          painter: _EnvelopeIconPainter(isUnread: isUnread),
-        ),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Container(
+            width: 54,
+            height: 54,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: isUnread
+                  ? const LinearGradient(
+                      colors: [
+                        SplashColors.inboxPurpleDeep,
+                        SplashColors.inboxBlueDeep,
+                      ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    )
+                  : null,
+              color: isUnread ? null : SplashColors.inboxEnvelopeLavender,
+            ),
+            child: Center(
+              child: CustomPaint(
+                size: const Size(32, 23),
+                painter: _EnvelopeIconPainter(isUnread: isUnread),
+              ),
+            ),
+          ),
+          if (hasSong)
+            const Positioned(right: -4, bottom: -3, child: SongEnvelopeMark()),
+        ],
       ),
     );
   }
@@ -194,8 +218,9 @@ class _EnvelopeIconPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final Color bodyColor =
-        isUnread ? SplashColors.white : SplashColors.lavenderMuted;
+    final Color bodyColor = isUnread
+        ? SplashColors.white
+        : SplashColors.lavenderMuted;
     final Color accentColor = isUnread
         ? SplashColors.inboxEnvelopeAccent
         : SplashColors.inboxEnvelopeBorder;
@@ -233,10 +258,22 @@ class _EnvelopeIconPainter extends CustomPainter {
     const r = 3.2;
     final heartPath = Path()
       ..moveTo(cx, cy + r)
-      ..cubicTo(cx - r * 1.4, cy + r * 0.1, cx - r * 1.3, cy - r * 1.1, cx,
-          cy - r * 0.25)
-      ..cubicTo(cx + r * 1.3, cy - r * 1.1, cx + r * 1.4, cy + r * 0.1, cx,
-          cy + r)
+      ..cubicTo(
+        cx - r * 1.4,
+        cy + r * 0.1,
+        cx - r * 1.3,
+        cy - r * 1.1,
+        cx,
+        cy - r * 0.25,
+      )
+      ..cubicTo(
+        cx + r * 1.3,
+        cy - r * 1.1,
+        cx + r * 1.4,
+        cy + r * 0.1,
+        cx,
+        cy + r,
+      )
       ..close();
 
     canvas.drawPath(
@@ -256,10 +293,7 @@ class _MetaLine extends StatelessWidget {
   final String nglName;
   final String relativeTime;
 
-  const _MetaLine({
-    required this.nglName,
-    required this.relativeTime,
-  });
+  const _MetaLine({required this.nglName, required this.relativeTime});
 
   @override
   Widget build(BuildContext context) {

@@ -89,9 +89,7 @@ class _StoryScreenState extends State<StoryScreen> {
 
   // Tunggu sampai frame selesai dirender sebelum mengambil gambar Story
   // agar latar motif (CustomPainter) dan aset watermark sudah ter-paint.
-  Future<Uint8List> _prepareAndCaptureExport(
-    PickedTemplateImage? photo,
-  ) async {
+  Future<Uint8List> _prepareAndCaptureExport(PickedTemplateImage? photo) async {
     WidgetsBinding.instance.scheduleFrame();
     await WidgetsBinding.instance.endOfFrame;
 
@@ -300,8 +298,9 @@ class _StoryScreenState extends State<StoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final MessageItem? message =
-        widget.messageRepository.getById(widget.messageId);
+    final MessageItem? message = widget.messageRepository.getById(
+      widget.messageId,
+    );
 
     if (message == null) {
       return Scaffold(
@@ -353,13 +352,13 @@ class _StoryScreenState extends State<StoryScreen> {
 
     final PickedTemplateImage? photo =
         backgroundType == BackgroundType.photo && ngl?.photoBytes != null
-            ? PickedTemplateImage(
-                id: ngl!.id,
-                bytes: ngl.photoBytes!,
-                path: ngl.photoPath,
-                name: ngl.name,
-              )
-            : null;
+        ? PickedTemplateImage(
+            id: ngl!.id,
+            bytes: ngl.photoBytes!,
+            path: ngl.photoPath,
+            name: ngl.name,
+          )
+        : null;
 
     final GradientPreset gradientKey =
         ngl?.gradientKey ?? GradientPreset.candySunset;
@@ -395,6 +394,7 @@ class _StoryScreenState extends State<StoryScreen> {
                     child: StoryMessageBubble(
                       username: widget.username,
                       messageText: message.text,
+                      songRequest: message.songRequest,
                     ),
                   ),
                 ),
@@ -428,6 +428,7 @@ class _StoryScreenState extends State<StoryScreen> {
                               child: StoryMessageBubble(
                                 username: widget.username,
                                 messageText: message.text,
+                                songRequest: message.songRequest,
                               ),
                             ),
                             const SizedBox(height: 20),
@@ -477,8 +478,8 @@ class _StoryScreenState extends State<StoryScreen> {
                                         style: TextStyle(
                                           fontFamily:
                                               SplashTypography.fontFredoka,
-                                          fontFamilyFallback: SplashTypography
-                                              .fontFallbackSans,
+                                          fontFamilyFallback:
+                                              SplashTypography.fontFallbackSans,
                                           fontSize: 15,
                                           fontWeight: FontWeight.w700,
                                           color: SplashColors.white,
@@ -503,18 +504,20 @@ class _StoryScreenState extends State<StoryScreen> {
                                     child: Container(
                                       height: 48,
                                       decoration: BoxDecoration(
-                                        color: SplashColors.white
-                                            .withValues(alpha: 0.10),
-                                        borderRadius:
-                                            BorderRadius.circular(999),
+                                        color: SplashColors.white.withValues(
+                                          alpha: 0.10,
+                                        ),
+                                        borderRadius: BorderRadius.circular(
+                                          999,
+                                        ),
                                         border: Border.all(
                                           color: SplashColors.white,
                                           width: 2.0,
                                         ),
                                         boxShadow: const [
                                           BoxShadow(
-                                            color:
-                                                SplashColors.inboxCardDropShadow,
+                                            color: SplashColors
+                                                .inboxCardDropShadow,
                                             offset: Offset(0, 3.5),
                                             blurRadius: 0,
                                           ),
@@ -562,14 +565,14 @@ class _StoryScreenState extends State<StoryScreen> {
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: GestureDetector(
-                                    onTap: () =>
-                                        _confirmMoveToArchive(message),
+                                    onTap: () => _confirmMoveToArchive(message),
                                     child: Container(
                                       height: 48,
                                       decoration: BoxDecoration(
                                         color: SplashColors.mint,
-                                        borderRadius:
-                                            BorderRadius.circular(999),
+                                        borderRadius: BorderRadius.circular(
+                                          999,
+                                        ),
                                         border: Border.all(
                                           color: SplashColors.white,
                                           width: 2.0,

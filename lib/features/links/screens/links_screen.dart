@@ -90,16 +90,15 @@ class _LinksScreenState extends State<LinksScreen>
       editingNgl: ngl,
     );
 
-    await Navigator.of(context, rootNavigator: true).push<bool>(
-      MaterialPageRoute(
-        builder: (context) => TemaScreen(controller: controller),
-      ),
+    final route = MaterialPageRoute<bool>(
+      builder: (context) => TemaScreen(controller: controller),
     );
+    await Navigator.of(context, rootNavigator: true).push<bool>(route);
 
     if (controller.isSaved && context.mounted) {
       _showToast(context, 'Desain diperbarui');
     }
-    controller.dispose();
+    route.completed.whenComplete(controller.dispose);
   }
 
   Future<void> _openEditLink(BuildContext context, NglItem ngl) async {
@@ -112,16 +111,15 @@ class _LinksScreenState extends State<LinksScreen>
       editingNgl: ngl,
     );
 
-    await Navigator.of(context, rootNavigator: true).push<bool>(
-      MaterialPageRoute(
-        builder: (context) => BuatNglScreen(controller: controller),
-      ),
+    final route = MaterialPageRoute<bool>(
+      builder: (context) => BuatNglScreen(controller: controller),
     );
+    await Navigator.of(context, rootNavigator: true).push<bool>(route);
 
     if (controller.isSaved && context.mounted) {
       _showToast(context, 'Link diperbarui');
     }
-    controller.dispose();
+    route.completed.whenComplete(controller.dispose);
   }
 
   MessageRepository get _msgRepo {

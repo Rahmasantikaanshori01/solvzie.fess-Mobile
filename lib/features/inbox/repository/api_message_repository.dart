@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:mobile/core/network/api_client.dart';
 import 'package:mobile/features/inbox/models/message_item.dart';
 import 'package:mobile/features/inbox/repository/message_repository.dart';
@@ -33,12 +34,10 @@ class ApiMessageRepository extends MessageRepository {
       List.unmodifiable(_items.where((m) => m.isArchived));
 
   @override
-  int get unreadCount =>
-      _items.where((m) => !m.isRead && !m.isArchived).length;
+  int get unreadCount => _items.where((m) => !m.isRead && !m.isArchived).length;
 
   @override
-  int get inboxMessageCount =>
-      _items.where((m) => !m.isArchived).length;
+  int get inboxMessageCount => _items.where((m) => !m.isArchived).length;
 
   @override
   List<MessageItem> messagesByNglId(String nglId) =>
@@ -49,8 +48,9 @@ class ApiMessageRepository extends MessageRepository {
       _items.where((m) => m.nglId == nglId).length;
 
   @override
-  int unreadCountForNgl(String nglId) =>
-      _items.where((m) => m.nglId == nglId && !m.isRead && !m.isArchived).length;
+  int unreadCountForNgl(String nglId) => _items
+      .where((m) => m.nglId == nglId && !m.isRead && !m.isArchived)
+      .length;
 
   @override
   MessageItem? getById(String id) {
@@ -164,13 +164,25 @@ class ApiMessageRepository extends MessageRepository {
     notifyListeners();
   }
 
-  static MessageItem _fromJson(Map<String, dynamic> json) {
+  static MessageItem _fromJson(Map<String, dynamic> json) => fromJson(json);
+
+  /// Parses an API message payload, separating clean message body from
+  /// structured `song_request` / `song` metadata (or strict backend trailer).
+  @visibleForTesting
+  static MessageItem fromJson(Map<String, dynamic> json) {
+    final rawContent = (json['text'] ?? json['content'] ?? '').toString();
+    final parsed = parseMessageWithSongRequest(
+      rawContent: rawContent,
+      structuredSong: json['song_request'] ?? json['song'],
+    );
     return MessageItem(
       id: (json['id'] ?? '').toString(),
       nglId: (json['ngl_id'] ?? '').toString(),
       nglName: (json['ngl_name'] ?? '-').toString(),
-      text: (json['text'] ?? json['content'] ?? '').toString(),
-      createdAt: DateTime.tryParse(json['created_at']?.toString() ?? '') ??
+      text: parsed.bodyText,
+      songRequest: parsed.songRequest,
+      createdAt:
+          DateTime.tryParse(json['created_at']?.toString() ?? '') ??
           DateTime.now(),
       isRead: json['is_read'] == true,
       isArchived: json['is_archived'] == true,

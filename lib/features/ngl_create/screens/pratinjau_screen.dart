@@ -1,51 +1,56 @@
 import 'package:flutter/material.dart';
 import 'package:mobile/core/constants/colors.dart';
 import 'package:mobile/core/constants/typography.dart';
-import 'package:mobile/core/network/api_client.dart';
 import 'package:mobile/features/inbox/widgets/story_message_bubble.dart';
+import 'package:mobile/features/ngl_create/services/ngl_error_formatter.dart';
 import 'package:mobile/features/ngl_create/state/ngl_create_controller.dart';
 import 'package:mobile/features/ngl_create/widgets/back_header.dart';
 import 'package:mobile/features/ngl_create/widgets/phone_preview.dart';
 import 'package:mobile/features/shell/main_shell.dart';
 import 'package:mobile/features/splash/widgets/fish_painter.dart';
 
-class PratinjauScreen extends StatelessWidget {
+class PratinjauScreen extends StatefulWidget {
   final NglCreateController controller;
 
-  const PratinjauScreen({
-    super.key,
-    required this.controller,
-  });
+  const PratinjauScreen({super.key, required this.controller});
 
-  Future<void> _handleSimpanNgl(BuildContext context) async {
+  @override
+  State<PratinjauScreen> createState() => _PratinjauScreenState();
+}
+
+class _PratinjauScreenState extends State<PratinjauScreen> {
+  bool _isSaving = false;
+
+  Future<void> _handleSimpanNgl() async {
+    if (_isSaving) return;
+    final ctrl = widget.controller;
+
+    setState(() => _isSaving = true);
     try {
       // Buat NglItem baru dengan ID unik dan simpan ke repository
-      final newItem = controller.buildNglItem();
-      await controller.repository.addNgl(newItem);
-      controller.markSaved();
-    } on ApiException catch (e) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: SplashColors.danger,
-          content: Text(e.message),
-          duration: const Duration(seconds: 3),
-        ),
-      );
-      return;
+      final newItem = ctrl.buildNglItem();
+      await ctrl.repository.addNgl(newItem);
+      ctrl.markSaved();
     } catch (e) {
-      if (!context.mounted) return;
+      if (!mounted) return;
+      setState(() => _isSaving = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: SplashColors.danger,
-          content: Text('Gagal menyimpan NGL: $e'),
+          content: Text(
+            friendlyNglErrorMessage(
+              e,
+              fallback: 'Gagal menyimpan NGL. Coba lagi sebentar.',
+            ),
+          ),
           duration: const Duration(seconds: 3),
         ),
       );
       return;
     }
 
-    if (!context.mounted) return;
+    if (!mounted) return;
+    setState(() => _isSaving = false);
 
     // Tutup seluruh alur Buat NGL dan kembali ke MainShell (tab Link aktif)
     final navigator = Navigator.of(context);
@@ -58,8 +63,8 @@ class PratinjauScreen extends StatelessWidget {
         MaterialPageRoute(
           settings: const RouteSettings(name: MainShell.routeName),
           builder: (context) => MainShell(
-            username: controller.username,
-            repository: controller.repository,
+            username: ctrl.username,
+            repository: ctrl.repository,
             initialTab: 1,
           ),
         ),
@@ -81,16 +86,12 @@ class PratinjauScreen extends StatelessWidget {
           height: size.height,
           child: Container(
             clipBehavior: Clip.hardEdge,
-            decoration: const BoxDecoration(
-              color: SplashColors.teal,
-            ),
+            decoration: const BoxDecoration(color: SplashColors.teal),
             child: Stack(
               children: [
                 // 1. Grid Background
                 Positioned.fill(
-                  child: CustomPaint(
-                    painter: const _PratinjauGridPainter(),
-                  ),
+                  child: CustomPaint(painter: const _PratinjauGridPainter()),
                 ),
 
                 // 2. Deco fish
@@ -102,9 +103,7 @@ class PratinjauScreen extends StatelessWidget {
                     child: const SizedBox(
                       width: 52,
                       height: 32,
-                      child: CustomPaint(
-                        painter: FishPainter(),
-                      ),
+                      child: CustomPaint(painter: FishPainter()),
                     ),
                   ),
                 ),
@@ -130,13 +129,16 @@ class PratinjauScreen extends StatelessWidget {
                             children: [
                               // Phone Mockup (9:16)
                               PhonePreview(
-                                backgroundType: controller.draftBackgroundType,
-                                photo: controller.draftPhoto,
-                                gradientKey: controller.gradientKey,
-                                patternTemplate: controller.patternTemplate,
-                                bubblePosition: controller.bubblePosition,
+                                backgroundType:
+                                    widget.controller.draftBackgroundType,
+                                photo: widget.controller.draftPhoto,
+                                gradientKey: widget.controller.gradientKey,
+                                patternTemplate:
+                                    widget.controller.patternTemplate,
+                                bubblePosition:
+                                    widget.controller.bubblePosition,
                                 child: StoryMessageBubble(
-                                  username: controller.username,
+                                  username: widget.controller.username,
                                   messageText:
                                       'semangat ujiannya ya! kamu pasti bisa.',
                                 ),
@@ -152,10 +154,13 @@ class PratinjauScreen extends StatelessWidget {
                                   vertical: 12,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF0D5E63).withValues(alpha: 0.85),
+                                  color: const Color(0xFF0D5E63)
+                                      .withValues(alpha: 0.85),
                                   borderRadius: BorderRadius.circular(16),
                                   border: Border.all(
-                                    color: SplashColors.mint.withValues(alpha: 0.45),
+                                    color: SplashColors.mint.withValues(
+                                      alpha: 0.45,
+                                    ),
                                     width: 1.5,
                                   ),
                                 ),
@@ -172,14 +177,17 @@ class PratinjauScreen extends StatelessWidget {
                                     const SizedBox(width: 10),
                                     Expanded(
                                       child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
                                         children: [
                                           Text(
                                             'Siap dipakai!',
                                             style: TextStyle(
-                                              fontFamily: SplashTypography.fontFredoka,
+                                              fontFamily:
+                                                  SplashTypography.fontFredoka,
                                               fontFamilyFallback:
-                                                  SplashTypography.fontFallbackSans,
+                                                  SplashTypography
+                                                      .fontFallbackSans,
                                               fontSize: 12.5,
                                               fontWeight: FontWeight.w700,
                                               color: SplashColors.mint,
@@ -189,11 +197,15 @@ class PratinjauScreen extends StatelessWidget {
                                           Text(
                                             'Bubble akan otomatis menyesuaikan pesan.',
                                             style: TextStyle(
-                                              fontFamily: SplashTypography.fontFredoka,
+                                              fontFamily:
+                                                  SplashTypography.fontFredoka,
                                               fontFamilyFallback:
-                                                  SplashTypography.fontFallbackSans,
+                                                  SplashTypography
+                                                      .fontFallbackSans,
                                               fontSize: 10.5,
-                                              color: Colors.white.withValues(alpha: 0.85),
+                                              color: Colors.white.withValues(
+                                                alpha: 0.85,
+                                              ),
                                             ),
                                           ),
                                         ],
@@ -207,42 +219,59 @@ class PratinjauScreen extends StatelessWidget {
 
                               // Tombol "Simpan NGL"
                               GestureDetector(
-                                onTap: () => _handleSimpanNgl(context),
-                                child: Container(
-                                  height: 52,
-                                  decoration: BoxDecoration(
-                                    gradient: const LinearGradient(
-                                      colors: [
-                                        Color(0xFFA855F7),
-                                        Color(0xFF60A5FA),
-                                      ],
-                                      begin: Alignment.centerLeft,
-                                      end: Alignment.centerRight,
-                                    ),
-                                    borderRadius: BorderRadius.circular(999),
-                                    border: Border.all(
-                                      color: Colors.white,
-                                      width: 2.0,
-                                    ),
-                                    boxShadow: const [
-                                      BoxShadow(
-                                        color: Color(0xFF4C2A75),
-                                        offset: Offset(0, 4),
-                                        blurRadius: 0,
+                                onTap: _isSaving ? null : _handleSimpanNgl,
+                                child: Opacity(
+                                  opacity: _isSaving ? 0.7 : 1.0,
+                                  child: Container(
+                                    height: 52,
+                                    decoration: BoxDecoration(
+                                      gradient: const LinearGradient(
+                                        colors: [
+                                          Color(0xFFA855F7),
+                                          Color(0xFF60A5FA),
+                                        ],
+                                        begin: Alignment.centerLeft,
+                                        end: Alignment.centerRight,
                                       ),
-                                    ],
-                                  ),
-                                  child: Center(
-                                    child: Text(
-                                      'Simpan NGL',
-                                      style: TextStyle(
-                                        fontFamily: SplashTypography.fontFredoka,
-                                        fontFamilyFallback:
-                                            SplashTypography.fontFallbackSans,
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w700,
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
                                         color: Colors.white,
+                                        width: 2.0,
                                       ),
+                                      boxShadow: const [
+                                        BoxShadow(
+                                          color: Color(0xFF4C2A75),
+                                          offset: Offset(0, 4),
+                                          blurRadius: 0,
+                                        ),
+                                      ],
+                                    ),
+                                    child: Center(
+                                      child: _isSaving
+                                          ? const SizedBox(
+                                              width: 22,
+                                              height: 22,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2.4,
+                                                valueColor:
+                                                    AlwaysStoppedAnimation<
+                                                      Color
+                                                    >(Colors.white),
+                                              ),
+                                            )
+                                          : Text(
+                                              'Simpan NGL',
+                                              style: TextStyle(
+                                                fontFamily: SplashTypography
+                                                    .fontFredoka,
+                                                fontFamilyFallback:
+                                                    SplashTypography
+                                                        .fontFallbackSans,
+                                                fontSize: 16,
+                                                fontWeight: FontWeight.w700,
+                                                color: Colors.white,
+                                              ),
+                                            ),
                                     ),
                                   ),
                                 ),

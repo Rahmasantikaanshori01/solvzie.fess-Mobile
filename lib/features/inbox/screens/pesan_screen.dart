@@ -8,6 +8,7 @@ import 'package:mobile/features/inbox/screens/story_screen.dart';
 import 'package:mobile/features/inbox/services/story_export_service.dart';
 import 'package:mobile/features/inbox/utils/relative_time.dart';
 import 'package:mobile/features/inbox/widgets/inbox_header.dart';
+import 'package:mobile/features/inbox/widgets/song_request_widgets.dart';
 import 'package:mobile/features/ngl_create/repository/ngl_repository.dart';
 import 'package:mobile/features/splash/widgets/fish_painter.dart';
 
@@ -126,8 +127,9 @@ class _PesanScreenState extends State<PesanScreen> {
               child: ListenableBuilder(
                 listenable: widget.messageRepository,
                 builder: (context, _) {
-                  final MessageItem? message =
-                      widget.messageRepository.getById(widget.messageId);
+                  final MessageItem? message = widget.messageRepository.getById(
+                    widget.messageId,
+                  );
 
                   return Column(
                     children: [
@@ -152,8 +154,12 @@ class _PesanScreenState extends State<PesanScreen> {
                               )
                             : SingleChildScrollView(
                                 physics: const BouncingScrollPhysics(),
-                                padding:
-                                    const EdgeInsets.fromLTRB(20, 8, 20, 32),
+                                padding: const EdgeInsets.fromLTRB(
+                                  20,
+                                  8,
+                                  20,
+                                  32,
+                                ),
                                 child: Column(
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
@@ -183,8 +189,8 @@ class _PesanScreenState extends State<PesanScreen> {
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                               style: TextStyle(
-                                                fontFamily:
-                                                    SplashTypography.fontFredoka,
+                                                fontFamily: SplashTypography
+                                                    .fontFredoka,
                                                 fontFamilyFallback:
                                                     SplashTypography
                                                         .fontFallbackSans,
@@ -245,8 +251,8 @@ class _PesanScreenState extends State<PesanScreen> {
                                             child: Text(
                                               '“',
                                               style: TextStyle(
-                                                fontFamily:
-                                                    SplashTypography.fontFredoka,
+                                                fontFamily: SplashTypography
+                                                    .fontFredoka,
                                                 fontFamilyFallback:
                                                     SplashTypography
                                                         .fontFallbackSans,
@@ -265,19 +271,33 @@ class _PesanScreenState extends State<PesanScreen> {
                                               4,
                                               8,
                                             ),
-                                            child: Text(
-                                              message.text,
-                                              style: TextStyle(
-                                                fontFamily: SplashTypography
-                                                    .fontSpaceMono,
-                                                fontFamilyFallback:
-                                                    SplashTypography
-                                                        .fontFallbackMono,
-                                                fontSize: 16.5,
-                                                fontWeight: FontWeight.w700,
-                                                color: SplashColors.ink,
-                                                height: 1.65,
-                                              ),
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.stretch,
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Text(
+                                                  message.text,
+                                                  style: TextStyle(
+                                                    fontFamily: SplashTypography
+                                                        .fontSpaceMono,
+                                                    fontFamilyFallback:
+                                                        SplashTypography
+                                                            .fontFallbackMono,
+                                                    fontSize: 16.5,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: SplashColors.ink,
+                                                    height: 1.65,
+                                                  ),
+                                                ),
+                                                if (message.songRequest !=
+                                                    null) ...[
+                                                  const SizedBox(height: 18),
+                                                  SongRequestCard(
+                                                    song: message.songRequest!,
+                                                  ),
+                                                ],
+                                              ],
                                             ),
                                           ),
                                         ],
@@ -293,8 +313,9 @@ class _PesanScreenState extends State<PesanScreen> {
                                         vertical: 11,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: SplashColors.white
-                                            .withValues(alpha: 0.12),
+                                        color: SplashColors.white.withValues(
+                                          alpha: 0.12,
+                                        ),
                                         borderRadius: BorderRadius.circular(14),
                                       ),
                                       child: Row(
